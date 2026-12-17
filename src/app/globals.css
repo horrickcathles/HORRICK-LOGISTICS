@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+/* Horrick Logistics tokens
+   ink     — deep road-green black, sidebar and text
+   signal  — hi-vis road-marking yellow, the one loud colour
+   paper   — cool off-white page
+   moss    — money in
+   brake   — money out / warnings */
+@theme {
+  --color-ink: #17201b;
+  --color-ink-2: #26322b;
+  --color-ink-3: #3b4a41;
+  --color-paper: #f2f4f1;
+  --color-line: #dde2dc;
+  --color-muted: #66736b;
+  --color-signal: #f2b705;
+  --color-signal-soft: #fdf3cf;
+  --color-moss: #1f6f50;
+  --color-moss-soft: #e1f0e8;
+  --color-brake: #b4372a;
+  --color-brake-soft: #f8e3df;
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-feature-settings: "tnum" 1;
+}
+
+.display {
+  font-stretch: 112%;
+  letter-spacing: -0.01em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 2px;
+}
+
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

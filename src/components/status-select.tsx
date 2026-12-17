@@ -1,0 +1,35 @@
+"use client";
+
+import { label } from "@/lib/format";
+
+/** A status dropdown that saves as soon as it changes. */
+export function StatusSelect({
+  action,
+  id,
+  value,
+  options,
+}: {
+  action: (formData: FormData) => Promise<void>;
+  id: string;
+  value: string;
+  options: readonly string[];
+}) {
+  return (
+    <form action={action}>
+      <input type="hidden" name="id" value={id} />
+      <select
+        name="status"
+        defaultValue={value}
+        aria-label="Status"
+        onChange={(e) => e.currentTarget.form?.requestSubmit()}
+        className="rounded border border-line bg-white px-2 py-1 text-xs"
+      >
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {label(o)}
+          </option>
+        ))}
+      </select>
+    </form>
+  );
+}
