@@ -35,7 +35,7 @@ export const MODULES: AppModule[] = [
   { key: "maintenance", label: "Maintenance & Repairs", group: "Assets & compliance", icon: "Wrench", href: "/maintenance", status: "live" },
   { key: "documents", label: "Documents & Compliance", group: "Assets & compliance", icon: "FileCheck2", status: "soon", note: "Phase 3: insurance, licences and expiry tracking" },
 
-  { key: "ai", label: "AI Intelligence", group: "Intelligence", icon: "Sparkles", status: "needs_integration", note: "Phase 4: needs an AI API key on the server" },
+  { key: "ai", label: "AI Intelligence", group: "Intelligence", icon: "Sparkles", status: "live", note: "Speak or type: logs expenses, creates trips, answers questions" },
   { key: "reports", label: "Reports & Analytics", group: "Intelligence", icon: "BarChart3", status: "soon", note: "Phase 3: CSV, PDF and printable reports" },
 
   { key: "notifications", label: "Notifications", group: "Workspace", icon: "Bell", status: "soon", note: "Phase 3: in-app alerts, then email / SMS / WhatsApp" },

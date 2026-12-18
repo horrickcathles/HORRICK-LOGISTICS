@@ -32,6 +32,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Assistant } from "@/components/assistant";
 import { LanguagePicker } from "@/components/language-picker";
 import { RoadMark } from "@/components/road-mark";
 import type { Dict, Lang } from "@/lib/i18n";
@@ -99,6 +100,24 @@ function NavItem({ m, onNavigate, t }: { m: AppModule; onNavigate?: () => void; 
   const name = (t.modules as Record<string, string>)[m.key] ?? m.label;
   const path = usePathname();
   const Icon = ICONS[m.icon] ?? Gauge;
+
+  if (m.key === "ai") {
+    return (
+      <li>
+        <button
+          onClick={() => {
+            onNavigate?.();
+            window.dispatchEvent(new Event("open-assistant"));
+          }}
+          className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-[7px] text-left text-[13px] text-white/65 transition-colors hover:bg-white/[0.04] hover:text-white"
+        >
+          <Icon size={16} strokeWidth={1.75} className="text-[#7dd3fc]" />
+          <span className="flex-1 truncate">{name}</span>
+          <kbd className="rounded bg-white/10 px-1.5 font-sans text-[10px] text-white/60">⌘J</kbd>
+        </button>
+      </li>
+    );
+  }
 
   if (!m.href) {
     return (
@@ -270,6 +289,7 @@ export function AppShell({ children, ...props }: ShellProps & { children: React.
       </main>
 
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
+      <Assistant lang={props.lang} />
     </div>
   );
 }
@@ -287,6 +307,7 @@ function buildCommands(): Command[] {
     run: (r) => r.push(m.href!),
   }));
   const create: Command[] = [
+    { id: "ask-ai", label: "Ask the AI assistant", hint: "AI", icon: Sparkles, run: () => window.dispatchEvent(new Event("open-assistant")) },
     { id: "new-trip", label: "New trip", hint: "Create", icon: Plus, run: (r) => r.push("/trips?add=1") },
     { id: "new-truck", label: "Add truck", hint: "Create", icon: Plus, run: (r) => r.push("/trucks?add=1") },
     { id: "new-driver", label: "Add driver", hint: "Create", icon: Plus, run: (r) => r.push("/drivers?add=1") },
