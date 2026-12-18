@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { change, computeOverview, moneyFor, type ExpenseRow, type TripRow } from "../metrics";
+import { change, computeOverview, moneyFor, receivables, type ExpenseRow, type TripRow } from "../metrics";
 import { resolvePeriod } from "../period";
 
 const today = "2026-12-18";
@@ -71,7 +71,7 @@ describe("fleet & trips", () => {
     expect(o.fleet).toEqual({ total: 4, active: 2, maintenance: 1, inactive: 1, onTrip: 1, available: 1 });
   });
   it("trip counts", () => {
-    expect(o.tripCounts).toEqual({ inTransit: 1, planned: 1, started: 3, completed: 1, cancelled: 1 });
+    expect(o.tripCounts).toEqual({ inTransit: 1, delayed: 0, planned: 1, started: 3, completed: 1, cancelled: 1 });
   });
   it("average duration counts both days", () => {
     expect(o.avgTripDays).toBe(3);
@@ -125,5 +125,40 @@ describe("breakdowns", () => {
     const f = computeOverview({ trucks, trips, expenses, tripLinkedExpenses, period, today, truckFilter: "B" });
     expect(f.current).toMatchObject({ revenue: 3000000, expenses: 900000 });
     expect(f.fleet.total).toBe(4);
+  });
+});
+
+describe("phase 2", () => {
+  const t2: TripRow[] = [
+    trip({ id: "a", end_date: "2026-12-04", expected_arrival: "2026-12-05" }), // early
+    trip({ id: "b", end_date: "2026-12-06", expected_arrival: "2026-12-06" }), // on the day
+    trip({ id: "c", end_date: "2026-12-09", expected_arrival: "2026-12-07" }), // late
+    trip({ id: "d", end_date: "2026-12-09" }), // no ETA: left out of on-time
+    trip({ id: "e", status: "in_transit", expected_arrival: "2026-12-15" }), // overdue on the road
+    trip({ id: "f", status: "delayed", truck_id: "B" }),
+    trip({ id: "g", status: "in_transit", expected_arrival: "2026-12-30" }),
+  ];
+  const p2 = computeOverview({ trucks: [...trucks, { id: "Z", plate_number: "OLD", status: "active", archived_at: "2026-01-01" }], trips: t2, expenses: [], tripLinkedExpenses: [], period, today });
+  it("on-time % only counts trips with an expected arrival", () => {
+    expect(p2.onTime).toEqual({ pct: 2 / 3, sample: 3 });
+  });
+  it("delayed = marked delayed + in transit past ETA", () => {
+    expect(p2.tripCounts.delayed).toBe(2);
+    expect(p2.tripCounts.inTransit).toBe(3);
+  });
+  it("archived trucks are not part of the fleet", () => {
+    expect(p2.fleet.total).toBe(4);
+  });
+  it("receivables convert foreign invoices and skip paid/void", () => {
+    const r = receivables(
+      [
+        { balance: "1000000", state: "overdue", currency: "TZS", fx_rate: null, due_date: "2026-11-30" },
+        { balance: 100, state: "unpaid", currency: "USD", fx_rate: "2650", due_date: "2027-01-10" },
+        { balance: 500, state: "paid", currency: "TZS", fx_rate: null, due_date: "2026-11-01" },
+        { balance: 900, state: "void", currency: "TZS", fx_rate: null, due_date: "2026-11-01" },
+      ],
+      "TZS",
+    );
+    expect(r).toEqual({ outstanding: 1265000, overdue: 1000000, overdueCount: 1, openCount: 2 });
   });
 });

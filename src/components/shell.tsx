@@ -213,9 +213,9 @@ export function AppShell({ children, ...props }: ShellProps & { children: React.
   }, []);
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[256px_1fr]">
+    <div className="min-h-screen lg:grid lg:grid-cols-[256px_1fr] print:block">
       {/* Desktop command rail */}
-      <div className="rail hidden border-r border-white/[0.04] lg:block">
+      <div className="rail hidden border-r border-white/[0.04] lg:block print:hidden">
       <aside className="sticky top-0 flex h-screen flex-col gap-5 overflow-y-auto px-3 pt-5 pb-3">
         <div className="px-1.5">
           <RoadMark />
@@ -229,7 +229,7 @@ export function AppShell({ children, ...props }: ShellProps & { children: React.
       </div>
 
       {/* Mobile top bar */}
-      <header className="rail sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.06] px-4 py-3 lg:hidden">
+      <header className="rail sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.06] px-4 py-3 lg:hidden print:hidden">
         <RoadMark />
         <div className="flex items-center gap-1">
           <button onClick={() => setPaletteOpen(true)} className="grid size-9 place-items-center rounded-md text-white/70 hover:bg-navy-2" aria-label="Search">
@@ -285,12 +285,18 @@ function buildCommands(): Command[] {
     { id: "new-truck", label: "Add truck", hint: "Create", icon: Plus, run: (r) => r.push("/trucks?add=1") },
     { id: "new-driver", label: "Add driver", hint: "Create", icon: Plus, run: (r) => r.push("/drivers?add=1") },
     { id: "new-expense", label: "Log fuel or expense", hint: "Create", icon: Plus, run: (r) => r.push("/expenses?add=1") },
+    { id: "new-invoice", label: "Create invoice", hint: "Create", icon: Receipt, run: (r) => r.push("/invoices?add=1") },
+    { id: "new-customer", label: "Add customer", hint: "Create", icon: Building2, run: (r) => r.push("/customers?add=1") },
+    { id: "new-service", label: "Log service or repair", hint: "Create", icon: Wrench, run: (r) => r.push("/maintenance?add=1") },
+    { id: "invite", label: "Invite a team member", hint: "Create", icon: Users, run: (r) => r.push("/settings") },
   ];
   const views: Command[] = [
     { id: "p-month", label: "Overview: this month", hint: "View", icon: Gauge, run: (r) => r.push("/dashboard?period=month") },
     { id: "p-last", label: "Overview: last month", hint: "View", icon: Gauge, run: (r) => r.push("/dashboard?period=last_month") },
     { id: "p-year", label: "Overview: this year", hint: "View", icon: Gauge, run: (r) => r.push("/dashboard?period=year") },
     { id: "t-transit", label: "Trips in transit", hint: "View", icon: Route, run: (r) => r.push("/trips?status=in_transit") },
+    { id: "t-delayed", label: "Delayed trips", hint: "View", icon: Route, run: (r) => r.push("/trips?status=delayed") },
+    { id: "i-overdue", label: "Overdue invoices", hint: "View", icon: Receipt, run: (r) => r.push("/invoices?state=overdue") },
   ];
   const theme: Command[] = [
     { id: "th-light", label: "Light theme", hint: "Theme", icon: Sun, run: () => applyTheme("light") },

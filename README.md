@@ -7,7 +7,12 @@ Fleet management for trucking companies — Tanzania first. Track trucks, driver
 ## What's in it
 
 - **Executive Overview:** revenue, operating expenses, operating profit and margin, fuel, six-month trend, fleet status and utilisation, per-km economics, profit by truck and route, alerts and recent activity, for any period (today → custom range), filterable by truck
-- **Fleet, Trips, Drivers, Fuel & Expenses:** record and manage the operation; profit per truck and per trip
+- **Fleet** with full vehicle profiles (VIN, ownership, odometer, insurance / road licence / inspection expiry), archive instead of delete
+- **Trips** with HL-2026-0001 references, customers, expected arrival, cargo weight and an 8-stage status workflow
+- **Customers**, **Invoices & Payments** (invoice from trips, partial payments, overdue tracking, printable invoices, foreign currency with exchange rate)
+- **Maintenance & Repairs** with reminders; each record's cost flows into expenses once, automatically
+- **Drivers, Fuel & Expenses** with 13 cost categories and station/vendor
+- **Team & roles** (owner, admin, finance, operations, driver, viewer), invitations, and a database-level **activity log**
 - Company sign-up and login; each company only ever sees its own data (Row Level Security)
 - Light and dark themes, ⌘K command palette, mobile layout
 
@@ -18,12 +23,14 @@ Every figure is calculated by one engine (`src/lib/metrics.ts`) with written def
 ```
 npm run dev        # local app
 npm test           # metrics & period tests
+npm run test:db    # runs the SQL migrations on an in-memory Postgres and checks security & money rules
 npm run typecheck && npm run lint && npm run build
 ```
 
 ## Set up
 
 1. **Database:** in Supabase, open **SQL Editor → New query**, paste everything from `supabase/schema.sql`, click **Run**.
+   Then do the same with each file in `supabase/migrations/`, in order (`002_…`). Each is safe to re-run.
 2. **Keys:** in Supabase, open **Project Settings → API**. Copy the Project URL and the `anon` `public` key.
 3. **Hosting:** in Vercel, import this repository, add the two keys as environment variables
    (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`), and deploy.

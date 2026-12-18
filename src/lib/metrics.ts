@@ -28,7 +28,10 @@ export const DEFINITIONS = {
   utilisation:
     "Truck-days spent on trips (in transit or delivered) ÷ truck-days available, for trucks not marked inactive, from the period start up to today.",
   avgTripDays: "Average days from start to delivery for trips delivered in the period (both days counted).",
-  completed: "Trips marked delivered whose delivery date falls in the period.",
+  completed: "Trips marked completed whose delivery date falls in the period.",
+  onTime: "Completed trips in the period that arrived on or before their expected arrival date ÷ completed trips that have an expected arrival date.",
+  delayed: "Trips marked Delayed, plus trips still in transit after their expected arrival date.",
+  outstanding: "Unpaid balance of all issued invoices (total of lines − payments), converted to the company currency at each invoice's exchange rate.",
   truckProfit:
     "Revenue of the truck's trips that started in the period, minus expenses in the period linked to the truck (directly, or through one of its trips).",
   routeProfit: "Revenue of trips on the route that started in the period, minus every expense linked to those trips.",
@@ -36,7 +39,7 @@ export const DEFINITIONS = {
 
 /* ───────────────────────────── Input rows ───────────────────────────── */
 
-export type TruckRow = { id: string; plate_number: string; status: string };
+export type TruckRow = { id: string; plate_number: string; status: string; archived_at?: string | null };
 export type TripRow = {
   id: string;
   truck_id: string | null;
@@ -47,9 +50,14 @@ export type TripRow = {
   distance_km: number | string | null;
   start_date: string;
   end_date: string | null;
+  expected_arrival?: string | null;
   status: string;
   revenue: number | string | null;
 };
+
+/** On the road right now. */
+export const isMoving = (s: string) => s === "in_transit" || s === "delayed";
+const isUpcoming = (s: string) => s === "draft" || s === "planned" || s === "assigned" || s === "ready";
 export type ExpenseRow = {
   id?: string;
   truck_id: string | null;
@@ -125,16 +133,17 @@ export function computeOverview(input: {
   const expenses = truckFilter ? input.expenses.filter((e) => expenseTruck(e) === truckFilter) : input.expenses;
   const linked = truckFilter ? input.tripLinkedExpenses.filter((e) => expenseTruck(e) === truckFilter) : input.tripLinkedExpenses;
 
-  /* Fleet snapshot (right now, not period-bound) */
-  const inTransitNow = input.trips.filter((t) => t.status === "in_transit");
+  /* Fleet snapshot (right now, not period-bound; archived trucks are left out) */
+  const fleetTrucks = input.trucks.filter((t) => !t.archived_at);
+  const inTransitNow = input.trips.filter((t) => isMoving(t.status));
   const busyTrucks = new Set(inTransitNow.map((t) => t.truck_id).filter(Boolean) as string[]);
   const fleet = {
-    total: input.trucks.length,
-    active: input.trucks.filter((t) => t.status === "active").length,
-    maintenance: input.trucks.filter((t) => t.status === "maintenance").length,
-    inactive: input.trucks.filter((t) => t.status === "inactive").length,
-    onTrip: input.trucks.filter((t) => busyTrucks.has(t.id)).length,
-    available: input.trucks.filter((t) => t.status === "active" && !busyTrucks.has(t.id)).length,
+    total: fleetTrucks.length,
+    active: fleetTrucks.filter((t) => t.status === "active").length,
+    maintenance: fleetTrucks.filter((t) => t.status === "maintenance").length,
+    inactive: fleetTrucks.filter((t) => t.status === "inactive").length,
+    onTrip: fleetTrucks.filter((t) => busyTrucks.has(t.id)).length,
+    available: fleetTrucks.filter((t) => t.status === "active" && !busyTrucks.has(t.id)).length,
   };
 
   /* Money: this period vs previous */
@@ -144,9 +153,16 @@ export function computeOverview(input: {
   /* Trip counts */
   const periodTrips = trips.filter((t) => live(t) && inRange(t.start_date, period.from, period.to));
   const delivered = trips.filter((t) => t.status === "delivered" && inRange(t.end_date ?? t.start_date, period.from, period.to));
+  const delayedNow = trips.filter((t) => t.status === "delayed" || (t.status === "in_transit" && !!t.expected_arrival && t.expected_arrival < today));
+  const withEta = delivered.filter((t) => t.expected_arrival && t.end_date);
+  const onTime = {
+    pct: withEta.length ? withEta.filter((t) => t.end_date! <= t.expected_arrival!).length / withEta.length : null,
+    sample: withEta.length,
+  };
   const tripCounts = {
-    inTransit: trips.filter((t) => t.status === "in_transit").length,
-    planned: trips.filter((t) => t.status === "planned").length,
+    inTransit: trips.filter((t) => isMoving(t.status)).length,
+    delayed: delayedNow.length,
+    planned: trips.filter((t) => isUpcoming(t.status)).length,
     started: periodTrips.length,
     completed: delivered.length,
     cancelled: trips.filter((t) => t.status === "cancelled" && inRange(t.start_date, period.from, period.to)).length,
@@ -175,13 +191,13 @@ export function computeOverview(input: {
   const end = period.to < today ? period.to : today;
   let utilisation: { pct: number | null; busyDays: number; availableDays: number } = { pct: null, busyDays: 0, availableDays: 0 };
   if (end >= period.from) {
-    const countable = input.trucks.filter((t) => t.status !== "inactive" && (!truckFilter || t.id === truckFilter));
+    const countable = fleetTrucks.filter((t) => t.status !== "inactive" && (!truckFilter || t.id === truckFilter));
     const ids = new Set(countable.map((t) => t.id));
     const busy = new Set<string>();
     for (const t of trips) {
       if (!t.truck_id || !ids.has(t.truck_id)) continue;
-      if (t.status !== "in_transit" && t.status !== "delivered") continue;
-      const tripEnd = t.end_date ?? (t.status === "in_transit" ? today : t.start_date);
+      if (!isMoving(t.status) && t.status !== "delivered") continue;
+      const tripEnd = t.end_date ?? (isMoving(t.status) ? today : t.start_date);
       let d = t.start_date > period.from ? t.start_date : period.from;
       const last = tripEnd < end ? tripEnd : end;
       for (; d <= last; d = addDays(d, 1)) busy.add(`${t.truck_id}|${d}`);
@@ -235,7 +251,7 @@ export function computeOverview(input: {
     .map((r) => ({ ...r, revenue: major(r.revenue), costs: major(r.costs), profit: major(r.revenue - r.costs) }))
     .sort((a, b) => b.profit - a.profit);
 
-  return { fleet, current, previous, tripCounts, avgTripDays, avgTripSample: durations.length, perKm, utilisation, expenseBreakdown, trend, truckProfit, routes };
+  return { fleet, current, previous, tripCounts, onTime, avgTripDays, avgTripSample: durations.length, perKm, utilisation, expenseBreakdown, trend, truckProfit, routes };
 }
 
 /** All-time revenue, expenses and trip count per truck (Fleet page). Same attribution rules as truckProfit. */
@@ -260,4 +276,29 @@ export function costByTrip(expenses: ExpenseRow[]) {
   const m = new Map<string, number>();
   for (const e of expenses) if (e.trip_id) m.set(e.trip_id, (m.get(e.trip_id) ?? 0) + cents(e.amount));
   return new Map([...m].map(([k, v]) => [k, major(v)]));
+}
+
+/** Outstanding receivables in the company currency. Rows come from the invoice_summary view. */
+export function receivables(
+  rows: { balance: number | string; state: string; currency: string; fx_rate: number | string | null; due_date: string }[],
+  baseCurrency: string,
+) {
+  let outstanding = 0;
+  let overdue = 0;
+  let overdueCount = 0;
+  let openCount = 0;
+  for (const r of rows) {
+    if (r.state === "void" || r.state === "draft" || r.state === "paid") continue;
+    const rate = r.currency === baseCurrency ? 1 : Number(r.fx_rate);
+    if (!(rate > 0)) continue; // the database refuses foreign-currency invoices without a rate, so this is defensive
+    const c = Math.round(Number(r.balance) * rate * 100);
+    if (c <= 0) continue;
+    outstanding += c;
+    openCount += 1;
+    if (r.state === "overdue") {
+      overdue += c;
+      overdueCount += 1;
+    }
+  }
+  return { outstanding: major(outstanding), overdue: major(overdue), overdueCount, openCount };
 }

@@ -214,6 +214,11 @@ details > summary::-webkit-details-marker {
   animation: rise 0.24s ease-out both;
 }
 
+@media print {
+  :root, .dark { --bg: #fff; --surface: #fff; --fg: #0b1526; --fg-2: #344256; --muted: #627089; --line: #e1e6ed; }
+  body { background: #fff; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

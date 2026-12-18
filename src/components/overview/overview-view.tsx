@@ -272,7 +272,7 @@ export function OverviewView({ data, period, currency, company, firstName, truck
       {/* Operations strip */}
       <Card padded={false} className="mt-3">
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-line lg:grid-cols-5 [&>*]:bg-surface">
-          <Stat title="Trips in transit" value={o.tripCounts.inTransit} sub={`${o.tripCounts.planned} planned`} />
+          <Stat title="Trips on the road" value={o.tripCounts.inTransit} sub={`${o.tripCounts.planned} upcoming`} />
           <Stat title="Trips started" value={o.tripCounts.started} sub={o.tripCounts.cancelled ? `${o.tripCounts.cancelled} cancelled` : "In the period"} />
           <Stat title="Trips delivered" value={o.tripCounts.completed} def={DEFINITIONS.completed} sub="In the period" />
           <Stat
@@ -298,9 +298,25 @@ export function OverviewView({ data, period, currency, company, firstName, truck
             value={o.perKm.profitPerKm === null ? "—" : money(o.perKm.profitPerKm, currency)}
             sub="Revenue per km − cost per km"
           />
-          <Stat title="On-time delivery" locked="Needs arrival dates" note="Unlocks in Phase 2, when trips get an expected arrival date." />
-          <Stat title="Delayed trips" locked="Needs arrival dates" note="Unlocks in Phase 2, when trips get an expected arrival date." />
-          <Stat title="Outstanding payments" locked="Needs invoices" note="Unlocks in Phase 2 with the Invoices & Payments module." />
+          <Stat
+            title="On-time delivery"
+            def={DEFINITIONS.onTime}
+            value={percent(o.onTime.pct)}
+            sub={o.onTime.sample ? `${o.onTime.sample} trips with an expected arrival` : "Add expected arrival dates to trips"}
+          />
+          <Stat title="Delayed trips" def={DEFINITIONS.delayed} value={<span className={o.tripCounts.delayed ? "text-neg" : ""}>{o.tripCounts.delayed}</span>} sub="Right now" />
+          <Stat
+            title="Outstanding payments"
+            def={DEFINITIONS.outstanding}
+            value={money(data.receivables.outstanding, currency)}
+            sub={
+              data.receivables.overdueCount ? (
+                <span className="text-neg">{money(data.receivables.overdue, currency)} overdue</span>
+              ) : (
+                `${data.receivables.openCount} open invoice${data.receivables.openCount === 1 ? "" : "s"}`
+              )
+            }
+          />
         </div>
       </Card>
 
@@ -410,6 +426,7 @@ export function OverviewView({ data, period, currency, company, firstName, truck
                       </span>
                       <span className="block truncate text-xs text-muted">
                         {t.plate ?? "No truck"} · left {shortDate(t.start_date)}
+                        {t.late && <span className="ml-1.5 font-medium text-neg">· Delayed</span>}
                       </span>
                     </span>
                   </li>
@@ -420,10 +437,28 @@ export function OverviewView({ data, period, currency, company, firstName, truck
 
           <Card>
             <CardHeader title="Needs attention" />
-            {data.licences.length === 0 && o.fleet.maintenance === 0 ? (
-              <p className="text-sm text-muted">No licences expiring in the next 30 days and no trucks in maintenance.</p>
+            {data.licences.length === 0 && o.fleet.maintenance === 0 && data.reminders.length === 0 && data.receivables.overdueCount === 0 ? (
+              <p className="text-sm text-muted">Nothing due in the next 30 days. Licences, insurance, inspections and services are all in date.</p>
             ) : (
               <ul className="space-y-2 text-sm">
+                {data.receivables.overdueCount > 0 && (
+                  <li className="flex items-center justify-between gap-3">
+                    <Link href="/invoices?state=overdue" className="truncate text-fg hover:text-accent-fg">
+                      Overdue invoices
+                    </Link>
+                    <Badge tone="neg">
+                      {data.receivables.overdueCount} · {compact(data.receivables.overdue)}
+                    </Badge>
+                  </li>
+                )}
+                {data.reminders.map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-3">
+                    <span className="truncate text-fg">{r.label}</span>
+                    <Badge tone={r.overdue ? "neg" : "warn"}>
+                      {r.detail} {r.date ? shortDate(r.date) : ""}
+                    </Badge>
+                  </li>
+                ))}
                 {data.licences.map((d) => {
                   const expired = d.license_expiry! < today;
                   return (

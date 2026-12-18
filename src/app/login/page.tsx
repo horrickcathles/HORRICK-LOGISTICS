@@ -68,8 +68,8 @@ export default async function LoginPage({
                 <Field label="Your name">
                   <Input name="full_name" required autoComplete="name" />
                 </Field>
-                <Field label="Company name">
-                  <Input name="company_name" required placeholder="e.g. Mbeya Transporters Ltd" />
+                <Field label="Company name" hint="Invited by your company? Leave this empty: you'll join them automatically.">
+                  <Input name="company_name" placeholder="e.g. Mbeya Transporters Ltd" />
                 </Field>
               </>
             )}

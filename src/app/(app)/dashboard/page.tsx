@@ -18,7 +18,7 @@ export default async function DashboardPage({
   const period = resolvePeriod(params, today);
   const truck = params.truck && /^[0-9a-f-]{36}$/i.test(params.truck) ? params.truck : null;
 
-  const data = await loadOverview(supabase, period, today, truck);
+  const data = await loadOverview(supabase, period, today, truck, company.currency);
 
   return (
     <OverviewView

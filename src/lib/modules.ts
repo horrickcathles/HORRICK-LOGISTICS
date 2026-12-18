@@ -26,13 +26,13 @@ export const MODULES: AppModule[] = [
   { key: "tracking", label: "Live Tracking", group: "Operations", icon: "MapPin", status: "needs_integration", note: "Needs a GPS / telematics data source" },
 
   { key: "drivers", label: "Drivers & Staff", group: "People & customers", icon: "Users", href: "/drivers", status: "live" },
-  { key: "customers", label: "Customers & Contracts", group: "People & customers", icon: "Building2", status: "soon", note: "Phase 2: customer records and contracts" },
+  { key: "customers", label: "Customers & Contracts", group: "People & customers", icon: "Building2", href: "/customers", status: "live" },
 
-  { key: "finance", label: "Financial Intelligence", group: "Money", icon: "LineChart", status: "soon", note: "Phase 2: P&L, cash flow and per-route profitability" },
+  { key: "finance", label: "Financial Intelligence", group: "Money", icon: "LineChart", status: "soon", note: "Phase 3: P&L statements, cash flow, year-over-year" },
   { key: "fuel", label: "Fuel & Expenses", group: "Money", icon: "Fuel", href: "/expenses", status: "live" },
-  { key: "invoices", label: "Invoices & Payments", group: "Money", icon: "Receipt", status: "soon", note: "Phase 2: invoices, payments and balances" },
+  { key: "invoices", label: "Invoices & Payments", group: "Money", icon: "Receipt", href: "/invoices", status: "live" },
 
-  { key: "maintenance", label: "Maintenance & Repairs", group: "Assets & compliance", icon: "Wrench", status: "soon", note: "Phase 2: service history and reminders" },
+  { key: "maintenance", label: "Maintenance & Repairs", group: "Assets & compliance", icon: "Wrench", href: "/maintenance", status: "live" },
   { key: "documents", label: "Documents & Compliance", group: "Assets & compliance", icon: "FileCheck2", status: "soon", note: "Phase 3: insurance, licences and expiry tracking" },
 
   { key: "ai", label: "AI Intelligence", group: "Intelligence", icon: "Sparkles", status: "needs_integration", note: "Phase 4: needs an AI API key on the server" },
@@ -40,7 +40,7 @@ export const MODULES: AppModule[] = [
 
   { key: "notifications", label: "Notifications", group: "Workspace", icon: "Bell", status: "soon", note: "Phase 3: in-app alerts, then email / SMS / WhatsApp" },
   { key: "integrations", label: "Integrations", group: "Workspace", icon: "Plug", status: "soon", note: "Nothing connected yet" },
-  { key: "settings", label: "Administration & Settings", group: "Workspace", icon: "Settings", status: "soon", note: "Phase 2: company profile, team and roles" },
+  { key: "settings", label: "Administration & Settings", group: "Workspace", icon: "Settings", href: "/settings", status: "live" },
 ];
 
 export const MODULE_GROUPS = [...new Set(MODULES.map((m) => m.group))];

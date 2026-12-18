@@ -10,14 +10,15 @@ import { addExpense, deleteExpense } from "./actions";
 
 export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ error?: string; message?: string; add?: string }> }) {
   const { error, message, add } = await searchParams;
-  const { supabase, company } = await getSession();
+  const { supabase, company, can } = await getSession();
+  const editable = can("expenses");
 
   const today = todayIn();
   const monthStartIso = monthStart(today);
 
   const [{ data: expenses }, { data: trucks }, { data: trips }, monthRows] = await Promise.all([
     supabase.from("expenses").select("*").order("expense_date", { ascending: false }).limit(300),
-    supabase.from("trucks").select("id, plate_number").order("plate_number"),
+    supabase.from("trucks").select("id, plate_number, archived_at").order("plate_number"),
     supabase
       .from("trips")
       .select("id, origin, destination, start_date")
@@ -44,7 +45,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title="Fuel & expenses" description="Log fuel, tolls, repairs and other costs. Link them to a truck or trip to see real profit." />
+      <PageHeader title="Fuel & Expenses" description="Log fuel, tolls, repairs and other costs. Link them to a truck or trip to see real profit." />
       <Notice error={error} message={message} />
 
       {monthTotal > 0 && (
@@ -69,7 +70,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
         </section>
       )}
 
-      <AddPanel title="Log an expense" open={list.length === 0 || add === "1"}>
+      {editable && (      <AddPanel title="Log an expense" open={list.length === 0 || add === "1"}>
         <form action={addExpense}>
           <FormGrid>
             <Field label="Type">
@@ -78,6 +79,12 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
             <Field label={`Amount (${company.currency})`}>
               <Input name="amount" type="number" min={0} step="any" required />
             </Field>
+            <Field label="Station / vendor">
+              <Input name="vendor" placeholder="e.g. Puma Energy, Morogoro" />
+            </Field>
+            <Field label="Odometer (km)" hint="Lets us work out km per litre later.">
+              <Input name="odometer_km" type="number" min={0} />
+            </Field>
             <Field label="Litres" hint="For fuel only.">
               <Input name="litres" type="number" min={0} step="0.1" />
             </Field>
@@ -85,7 +92,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
               <Input name="expense_date" type="date" defaultValue={today} />
             </Field>
             <Field label="Truck">
-              <Select name="truck_id" placeholder="No truck" options={(trucks ?? []).map((t) => ({ value: t.id, label: t.plate_number }))} />
+              <Select name="truck_id" placeholder="No truck" options={(trucks ?? []).filter((t) => !t.archived_at).map((t) => ({ value: t.id, label: t.plate_number }))} />
             </Field>
             <Field label="Trip">
               <Select
@@ -100,12 +107,12 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           </FormGrid>
           <SubmitButton>Save expense</SubmitButton>
         </form>
-      </AddPanel>
+      </AddPanel>)}
 
       {list.length === 0 ? (
         <EmptyState title="No expenses logged">Log fuel and other costs above to see where your money goes.</EmptyState>
       ) : (
-        <Table head={["Date", "Type", "Amount", "Truck", "Trip", "Notes", ""]}>
+        <Table head={["Date", "Type", "Amount", "Truck", "Trip", "Vendor & notes", ""]}>
           {list.map((e) => (
             <tr key={e.id}>
               <Td className="whitespace-nowrap">{shortDate(e.expense_date)}</Td>
@@ -116,9 +123,9 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
               <Td className="font-semibold whitespace-nowrap">{money(e.amount, company.currency)}</Td>
               <Td>{(e.truck_id && plate.get(e.truck_id)) || "—"}</Td>
               <Td>{(e.trip_id && tripName.get(e.trip_id)) || "—"}</Td>
-              <Td className="max-w-56 text-muted">{e.notes ?? ""}</Td>
+              <Td className="max-w-56 text-muted">{[e.vendor, e.notes].filter(Boolean).join(" · ")}</Td>
               <Td>
-                <DeleteButton action={deleteExpense} id={e.id} what="expense" />
+                {editable && <DeleteButton action={deleteExpense} id={e.id} what="expense" />}
               </Td>
             </tr>
           ))}

@@ -2,6 +2,7 @@ import { Info, Plus } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { label } from "@/lib/format";
+import { TRIP_STATUS_LABELS } from "@/lib/types";
 
 /* ───────────────────────────── Page structure ───────────────────────────── */
 
@@ -203,7 +204,17 @@ type Tone = "pos" | "neg" | "warn" | "accent" | "neutral";
 const STATUS_TONE: Record<string, Tone> = {
   active: "pos",
   delivered: "pos",
+  paid: "pos",
   in_transit: "accent",
+  ready: "accent",
+  assigned: "accent",
+  partial: "accent",
+  issued: "accent",
+  unpaid: "warn",
+  delayed: "neg",
+  overdue: "neg",
+  void: "neutral",
+  draft: "neutral",
   planned: "neutral",
   maintenance: "warn",
   on_leave: "warn",
@@ -224,7 +235,7 @@ export function StatusPill({ status, children }: { status: string; children?: Re
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${tone.pill}`}>
       <span className={`size-1.5 rounded-full ${tone.dot}`} aria-hidden />
-      {children ?? label(status)}
+      {children ?? (TRIP_STATUS_LABELS as Record<string, string>)[status] ?? label(status)}
     </span>
   );
 }

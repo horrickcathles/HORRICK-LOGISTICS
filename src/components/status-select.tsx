@@ -8,11 +8,13 @@ export function StatusSelect({
   id,
   value,
   options,
+  labels,
 }: {
   action: (formData: FormData) => Promise<void>;
   id: string;
   value: string;
   options: readonly string[];
+  labels?: Record<string, string>;
 }) {
   return (
     <form action={action}>
@@ -26,7 +28,7 @@ export function StatusSelect({
       >
         {options.map((o) => (
           <option key={o} value={o}>
-            {label(o)}
+            {labels?.[o] ?? label(o)}
           </option>
         ))}
       </select>

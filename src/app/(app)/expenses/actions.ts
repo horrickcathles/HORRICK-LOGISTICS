@@ -2,15 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { done, num, text } from "@/lib/form";
-import { createClient } from "@/lib/supabase/server";
+import { requireWrite } from "@/lib/session";
+import { EXPENSE_CATEGORIES } from "@/lib/types";
 
 export async function addExpense(fd: FormData) {
-  const supabase = await createClient();
+  const { supabase } = await requireWrite("expenses", "/expenses");
   const amount = num(fd, "amount");
   if (amount === null || amount < 0) done("/expenses", { message: "Enter the amount spent." });
+  const category = text(fd, "category") ?? "other";
+  if (!(EXPENSE_CATEGORIES as readonly string[]).includes(category)) done("/expenses", { message: "Unknown expense type." });
 
   const { error } = await supabase.from("expenses").insert({
-    category: text(fd, "category") ?? "other",
+    category,
+    vendor: text(fd, "vendor"),
+    odometer_km: num(fd, "odometer_km"),
     amount,
     litres: num(fd, "litres"),
     truck_id: text(fd, "truck_id"),
@@ -23,7 +28,7 @@ export async function addExpense(fd: FormData) {
 }
 
 export async function deleteExpense(fd: FormData) {
-  const supabase = await createClient();
+  const { supabase } = await requireWrite("expenses", "/expenses");
   const { error } = await supabase.from("expenses").delete().eq("id", text(fd, "id"));
   revalidatePath("/expenses");
   done("/expenses", error, "Expense deleted.");

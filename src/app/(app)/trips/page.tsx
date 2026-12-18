@@ -1,13 +1,13 @@
 import { DeleteButton } from "@/components/delete-button";
 import { StatusSelect } from "@/components/status-select";
-import { AddPanel, FilterTabs, EmptyState, Field, FormGrid, Input, Notice, PageHeader, Select, SubmitButton, Table, Td, Textarea } from "@/components/ui";
+import { AddPanel, FilterTabs, StatusPill, EmptyState, Field, FormGrid, Input, Notice, PageHeader, Select, SubmitButton, Table, Td, Textarea } from "@/components/ui";
 import { money, number, shortDate } from "@/lib/format";
 import { PLACES } from "@/lib/places";
 import { fetchAll } from "@/lib/fetch-all";
 import { costByTrip, type ExpenseRow } from "@/lib/metrics";
 import { todayIn } from "@/lib/period";
 import { getSession } from "@/lib/session";
-import { TRIP_STATUSES, type Trip } from "@/lib/types";
+import { TRIP_STATUS_LABELS, TRIP_STATUSES, type Trip } from "@/lib/types";
 import { addTrip, deleteTrip, setTripStatus } from "./actions";
 
 export default async function TripsPage({
@@ -16,18 +16,21 @@ export default async function TripsPage({
   searchParams: Promise<{ error?: string; message?: string; status?: string; add?: string }>;
 }) {
   const { error, message, status, add } = await searchParams;
-  const { supabase, company } = await getSession();
+  const { supabase, company, can } = await getSession();
+  const editable = can("trips");
 
   let tripQuery = supabase.from("trips").select("*").order("start_date", { ascending: false }).limit(200);
   if (status && (TRIP_STATUSES as readonly string[]).includes(status)) tripQuery = tripQuery.eq("status", status);
 
   const [{ data: trips }, { data: trucks }, { data: drivers }, expenses] = await Promise.all([
     tripQuery,
-    supabase.from("trucks").select("id, plate_number").order("plate_number"),
-    supabase.from("drivers").select("id, full_name").order("full_name"),
+    supabase.from("trucks").select("id, plate_number, archived_at").order("plate_number"),
+    supabase.from("drivers").select("id, full_name, archived_at").order("full_name"),
     fetchAll<ExpenseRow>((a, b) => supabase.from("expenses").select("truck_id, trip_id, amount, category, expense_date").not("trip_id", "is", null).order("id").range(a, b)),
   ]);
 
+  const { data: customers } = await supabase.from("customers").select("id, name, archived_at").order("name");
+  const customerName = new Map((customers ?? []).map((c) => [c.id, c.name]));
   const plate = new Map((trucks ?? []).map((t) => [t.id, t.plate_number]));
   const driverName = new Map((drivers ?? []).map((d) => [d.id, d.full_name]));
   const tripCost = costByTrip(expenses);
@@ -42,14 +45,14 @@ export default async function TripsPage({
           label="Filter trips"
           items={[undefined, ...TRIP_STATUSES].map((s) => ({
             href: s ? `/trips?status=${s}` : "/trips",
-            label: s ? s.replace("_", " ").replace(/^./, (c) => c.toUpperCase()) : "All",
+            label: s ? TRIP_STATUS_LABELS[s] : "All",
             active: status === s,
           }))}
         />
       </PageHeader>
       <Notice error={error} message={message} />
 
-      <AddPanel title="Add a trip" open={(list.length === 0 && !status) || add === "1"}>
+      {editable && <AddPanel title="Add a trip" open={(list.length === 0 && !status) || add === "1"}>
         <form action={addTrip}>
           <datalist id="places">
             {PLACES.map((p) => (
@@ -63,23 +66,36 @@ export default async function TripsPage({
             <Field label="To">
               <Input name="destination" required list="places" placeholder="Lusaka (Zambia)" />
             </Field>
-            <Field label="Start date">
+            <Field label="Departure date">
               <Input name="start_date" type="date" defaultValue={today} />
             </Field>
+            <Field label="Expected arrival" hint="Used for on-time and delay tracking.">
+              <Input name="expected_arrival" type="date" />
+            </Field>
             <Field label="Truck">
-              <Select name="truck_id" placeholder="Choose a truck" options={(trucks ?? []).map((t) => ({ value: t.id, label: t.plate_number }))} />
+              <Select name="truck_id" placeholder="Choose a truck" options={(trucks ?? []).filter((t) => !t.archived_at).map((t) => ({ value: t.id, label: t.plate_number }))} />
             </Field>
             <Field label="Driver">
-              <Select name="driver_id" placeholder="Choose a driver" options={(drivers ?? []).map((d) => ({ value: d.id, label: d.full_name }))} />
+              <Select name="driver_id" placeholder="Choose a driver" options={(drivers ?? []).filter((d) => !d.archived_at).map((d) => ({ value: d.id, label: d.full_name }))} />
             </Field>
             <Field label="Status">
-              <Select name="status" options={TRIP_STATUSES} />
+              <Select name="status" defaultValue="planned" options={TRIP_STATUSES.map((s) => ({ value: s, label: TRIP_STATUS_LABELS[s] }))} />
             </Field>
-            <Field label="Client">
-              <Input name="client_name" />
+            <Field label="Customer">
+              <Select
+                name="customer_id"
+                placeholder="Choose a customer"
+                options={(customers ?? []).filter((c) => !c.archived_at).map((c) => ({ value: c.id, label: c.name }))}
+              />
+            </Field>
+            <Field label="…or a new customer" hint="Typing a name here adds them to Customers.">
+              <Input name="new_customer" placeholder="New customer name" />
             </Field>
             <Field label="Cargo">
               <Input name="cargo" placeholder="Copper, fuel, containers…" />
+            </Field>
+            <Field label="Cargo weight (tonnes)">
+              <Input name="cargo_weight_tonnes" type="number" min={0} step="0.1" />
             </Field>
             <Field label="Distance (km)">
               <Input name="distance_km" type="number" min={0} step="1" />
@@ -93,20 +109,22 @@ export default async function TripsPage({
           </FormGrid>
           <SubmitButton>Add trip</SubmitButton>
         </form>
-      </AddPanel>
+      </AddPanel>}
 
       {list.length === 0 ? (
         <EmptyState title={status ? "No trips with this status" : "No trips yet"}>
           {status ? "Try another filter." : "Add a trip above. Link fuel and other costs to it on the Fuel & expenses page to see its profit."}
         </EmptyState>
       ) : (
-        <Table head={["Route", "Truck / driver", "Client & cargo", "Start", "Price", "Costs", "Profit", "Status", ""]}>
+        <Table head={["Trip", "Truck / driver", "Customer & cargo", "Schedule", "Price", "Costs", "Profit", "Status", ""]}>
           {list.map((t) => {
             const c = tripCost.get(t.id) ?? 0;
             const p = Number(t.revenue) - c;
+            const late = t.expected_arrival ? (t.end_date ? t.end_date > t.expected_arrival : t.status !== "cancelled" && t.expected_arrival < today) : false;
             return (
               <tr key={t.id}>
                 <Td>
+                  {t.reference && <div className="font-mono text-[11px] text-muted">{t.reference}</div>}
                   <div className="font-semibold">{t.origin}</div>
                   <div className="text-muted">to {t.destination}</div>
                   {t.distance_km && <div className="text-xs text-muted">{number(t.distance_km)} km</div>}
@@ -116,18 +134,34 @@ export default async function TripsPage({
                   <div className="text-muted">{(t.driver_id && driverName.get(t.driver_id)) || "—"}</div>
                 </Td>
                 <Td>
-                  <div>{t.client_name ?? "—"}</div>
-                  <div className="text-muted">{t.cargo ?? ""}</div>
+                  <div>{(t.customer_id && customerName.get(t.customer_id)) || t.client_name || "—"}</div>
+                  <div className="text-muted">
+                    {t.cargo ?? ""}
+                    {t.cargo_weight_tonnes ? ` · ${number(t.cargo_weight_tonnes, 1)} t` : ""}
+                  </div>
                 </Td>
-                <Td className="whitespace-nowrap">{shortDate(t.start_date)}</Td>
+                <Td className="whitespace-nowrap">
+                  <div>{shortDate(t.start_date)}</div>
+                  {t.expected_arrival && (
+                    <div className={`text-xs ${late ? "font-medium text-neg" : "text-muted"}`}>
+                      ETA {shortDate(t.expected_arrival)}
+                      {late ? " · late" : ""}
+                    </div>
+                  )}
+                  {t.end_date && <div className="text-xs text-pos">Arrived {shortDate(t.end_date)}</div>}
+                </Td>
                 <Td className="whitespace-nowrap">{money(t.revenue, company.currency)}</Td>
                 <Td className="whitespace-nowrap">{money(c, company.currency)}</Td>
                 <Td className={`font-semibold whitespace-nowrap ${p < 0 ? "text-neg" : "text-pos"}`}>{money(p, company.currency)}</Td>
                 <Td>
-                  <StatusSelect action={setTripStatus} id={t.id} value={t.status} options={TRIP_STATUSES} />
+                  {editable ? (
+                    <StatusSelect action={setTripStatus} id={t.id} value={t.status} options={TRIP_STATUSES} labels={TRIP_STATUS_LABELS} />
+                  ) : (
+                    <StatusPill status={t.status} />
+                  )}
                 </Td>
                 <Td>
-                  <DeleteButton action={deleteTrip} id={t.id} what="trip" />
+                  {editable && <DeleteButton action={deleteTrip} id={t.id} what="trip" />}
                 </Td>
               </tr>
             );
