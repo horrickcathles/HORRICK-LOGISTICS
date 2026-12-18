@@ -4,18 +4,22 @@ Fleet management for trucking companies — Tanzania first. Track trucks, driver
 
 **Stack:** Next.js 15 · TypeScript · Tailwind CSS · Supabase (database + login) · Vercel (hosting)
 
-## What's in version 1
+## What's in it
 
-- Company sign-up and login (each company only ever sees its own data)
-- Dashboard: this month's earnings, costs, profit, trucks on the road, profit by truck, licence renewal alerts
-- Trucks: fleet list with revenue, costs and profit per truck
-- Drivers: contacts, licence expiry warnings, who is on the road
-- Trips: route, truck, driver, client, cargo, price, costs and profit per trip
-- Fuel & expenses: fuel (with litres), tolls, repairs, salary, permits — linked to trucks and trips
+- **Executive Overview:** revenue, operating expenses, operating profit and margin, fuel, six-month trend, fleet status and utilisation, per-km economics, profit by truck and route, alerts and recent activity, for any period (today → custom range), filterable by truck
+- **Fleet, Trips, Drivers, Fuel & Expenses:** record and manage the operation; profit per truck and per trip
+- Company sign-up and login; each company only ever sees its own data (Row Level Security)
+- Light and dark themes, ⌘K command palette, mobile layout
 
-## Coming next
+Every figure is calculated by one engine (`src/lib/metrics.ts`) with written definitions and tests. See **[docs/ROADMAP.md](docs/ROADMAP.md)** for what's next.
 
-Maintenance schedules · reports and exports · team members and roles · AI insights · driver mobile app
+## Develop
+
+```
+npm run dev        # local app
+npm test           # metrics & period tests
+npm run typecheck && npm run lint && npm run build
+```
 
 ## Set up
 

@@ -2,41 +2,33 @@ import { DeleteButton } from "@/components/delete-button";
 import { StatusSelect } from "@/components/status-select";
 import { AddPanel, EmptyState, Field, FormGrid, Input, Notice, PageHeader, Select, SubmitButton, Table, Td, Textarea } from "@/components/ui";
 import { money, number } from "@/lib/format";
+import { fetchAll } from "@/lib/fetch-all";
+import { lifetimeByTruck, type ExpenseRow, type TripRow } from "@/lib/metrics";
 import { getSession } from "@/lib/session";
 import { TRUCK_STATUSES, type Truck } from "@/lib/types";
 import { addTruck, deleteTruck, setTruckStatus } from "./actions";
 
-export default async function TrucksPage({ searchParams }: { searchParams: Promise<{ error?: string; message?: string }> }) {
-  const { error, message } = await searchParams;
+export default async function TrucksPage({ searchParams }: { searchParams: Promise<{ error?: string; message?: string; add?: string }> }) {
+  const { error, message, add } = await searchParams;
   const { supabase, company } = await getSession();
 
-  const [{ data: trucks }, { data: trips }, { data: expenses }] = await Promise.all([
+  const [{ data: trucks }, trips, expenses] = await Promise.all([
     supabase.from("trucks").select("*").order("plate_number"),
-    supabase.from("trips").select("truck_id, revenue, status"),
-    supabase.from("expenses").select("truck_id, amount"),
+    fetchAll<TripRow>((a, b) => supabase.from("trips").select("id, truck_id, revenue, status, origin, destination, distance_km, start_date, end_date").order("id").range(a, b)),
+    fetchAll<ExpenseRow>((a, b) => supabase.from("expenses").select("truck_id, trip_id, amount, category, expense_date").order("id").range(a, b)),
   ]);
 
-  const revenue = new Map<string, number>();
-  const cost = new Map<string, number>();
-  const tripCount = new Map<string, number>();
-  for (const t of trips ?? []) {
-    if (!t.truck_id || t.status === "cancelled") continue;
-    revenue.set(t.truck_id, (revenue.get(t.truck_id) ?? 0) + Number(t.revenue));
-    tripCount.set(t.truck_id, (tripCount.get(t.truck_id) ?? 0) + 1);
-  }
-  for (const e of expenses ?? []) {
-    if (!e.truck_id) continue;
-    cost.set(e.truck_id, (cost.get(e.truck_id) ?? 0) + Number(e.amount));
-  }
+  // All-time totals; expenses logged against a trip count for that trip's truck.
+  const totals = lifetimeByTruck(trips, expenses);
 
   const list = (trucks ?? []) as Truck[];
 
   return (
     <>
-      <PageHeader title="Trucks" description="Your fleet, with what each truck has earned and cost so far." />
+      <PageHeader title="Fleet" description="Every truck, with what it has earned and cost since you started recording." />
       <Notice error={error} message={message} />
 
-      <AddPanel title="Add a truck" open={list.length === 0}>
+      <AddPanel title="Add a truck" open={list.length === 0 || add === "1"}>
         <form action={addTruck}>
           <FormGrid>
             <Field label="Plate number">
@@ -70,17 +62,18 @@ export default async function TrucksPage({ searchParams }: { searchParams: Promi
       ) : (
         <Table head={["Plate", "Truck", "Capacity", "Trips", "Revenue", "Costs", "Profit", "Status", ""]}>
           {list.map((t) => {
-            const r = revenue.get(t.id) ?? 0;
-            const c = cost.get(t.id) ?? 0;
+            const tot = totals.get(t.id);
+            const r = tot?.revenue ?? 0;
+            const c = tot?.expenses ?? 0;
             return (
               <tr key={t.id}>
                 <Td className="font-semibold whitespace-nowrap">{t.plate_number}</Td>
                 <Td>{[t.make, t.model, t.year].filter(Boolean).join(" ") || "—"}</Td>
                 <Td>{t.capacity_tonnes ? `${number(t.capacity_tonnes, 1)} t` : "—"}</Td>
-                <Td>{tripCount.get(t.id) ?? 0}</Td>
+                <Td>{tot?.trips ?? 0}</Td>
                 <Td className="whitespace-nowrap">{money(r, company.currency)}</Td>
                 <Td className="whitespace-nowrap">{money(c, company.currency)}</Td>
-                <Td className={`font-semibold whitespace-nowrap ${r - c < 0 ? "text-brake" : "text-moss"}`}>{money(r - c, company.currency)}</Td>
+                <Td className={`font-semibold whitespace-nowrap ${r - c < 0 ? "text-neg" : "text-pos"}`}>{money(r - c, company.currency)}</Td>
                 <Td>
                   <StatusSelect action={setTruckStatus} id={t.id} value={t.status} options={TRUCK_STATUSES} />
                 </Td>

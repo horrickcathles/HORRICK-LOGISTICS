@@ -1,19 +1,21 @@
 import { DeleteButton } from "@/components/delete-button";
 import { AddPanel, EmptyState, Field, FormGrid, Input, Notice, PageHeader, Select, SubmitButton, Table, Td, Textarea } from "@/components/ui";
 import { label, money, number, shortDate } from "@/lib/format";
+import { fetchAll } from "@/lib/fetch-all";
+import { moneyFor, type ExpenseRow } from "@/lib/metrics";
+import { monthStart, todayIn } from "@/lib/period";
 import { getSession } from "@/lib/session";
 import { EXPENSE_CATEGORIES, type Expense } from "@/lib/types";
 import { addExpense, deleteExpense } from "./actions";
 
-export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ error?: string; message?: string }> }) {
-  const { error, message } = await searchParams;
+export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ error?: string; message?: string; add?: string }> }) {
+  const { error, message, add } = await searchParams;
   const { supabase, company } = await getSession();
 
-  const monthStart = new Date();
-  monthStart.setDate(1);
-  const monthStartIso = monthStart.toISOString().slice(0, 10);
+  const today = todayIn();
+  const monthStartIso = monthStart(today);
 
-  const [{ data: expenses }, { data: trucks }, { data: trips }] = await Promise.all([
+  const [{ data: expenses }, { data: trucks }, { data: trips }, monthRows] = await Promise.all([
     supabase.from("expenses").select("*").order("expense_date", { ascending: false }).limit(300),
     supabase.from("trucks").select("id, plate_number").order("plate_number"),
     supabase
@@ -22,19 +24,23 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       .neq("status", "cancelled")
       .order("start_date", { ascending: false })
       .limit(100),
+    // The month summary must include every expense this month, not just the latest 300 shown below.
+    fetchAll<ExpenseRow>((a, b) => supabase.from("expenses").select("truck_id, trip_id, category, amount, expense_date").gte("expense_date", monthStartIso).lte("expense_date", today).order("id").range(a, b)),
   ]);
 
   const list = (expenses ?? []) as Expense[];
   const plate = new Map((trucks ?? []).map((t) => [t.id, t.plate_number]));
   const tripName = new Map((trips ?? []).map((t) => [t.id, `${t.origin} to ${t.destination}`]));
 
-  const thisMonth = list.filter((e) => e.expense_date >= monthStartIso);
+  const summary = moneyFor([], monthRows, monthStartIso, today);
   const byCategory = EXPENSE_CATEGORIES.map((c) => ({
     category: c,
-    total: thisMonth.filter((e) => e.category === c).reduce((s, e) => s + Number(e.amount), 0),
-  })).filter((c) => c.total > 0);
-  const monthTotal = byCategory.reduce((s, c) => s + c.total, 0);
-  const today = new Date().toISOString().slice(0, 10);
+    total: moneyFor([], monthRows.filter((e) => e.category === c), monthStartIso, today).expenses,
+  }))
+    .filter((c) => c.total > 0)
+    .sort((a, b) => b.total - a.total);
+  const monthTotal = summary.expenses;
+  const maxCat = Math.max(1, ...byCategory.map((c) => c.total));
 
   return (
     <>
@@ -42,32 +48,28 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       <Notice error={error} message={message} />
 
       {monthTotal > 0 && (
-        <section className="mb-6 rounded-lg border border-line bg-white p-5">
+        <section className="mb-6 rounded-xl border border-line bg-surface p-5 shadow-card">
           <div className="flex items-baseline justify-between gap-4">
             <h2 className="text-sm font-semibold">Spent this month</h2>
-            <p className="display text-xl font-bold">{money(monthTotal, company.currency)}</p>
+            <p className="display num text-xl font-semibold">{money(monthTotal, company.currency)}</p>
           </div>
-          <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-paper" aria-hidden>
-            {byCategory.map((c, i) => (
-              <div
-                key={c.category}
-                style={{ width: `${(c.total / monthTotal) * 100}%` }}
-                className={["bg-ink", "bg-signal", "bg-moss", "bg-ink-3", "bg-brake", "bg-muted"][i % 6]}
-              />
-            ))}
-          </div>
-          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-            {byCategory.map((c, i) => (
-              <li key={c.category} className="flex items-center gap-2">
-                <span className={`size-2.5 rounded-sm ${["bg-ink", "bg-signal", "bg-moss", "bg-ink-3", "bg-brake", "bg-muted"][i % 6]}`} />
-                {label(c.category)} <span className="text-muted">{money(c.total, company.currency)}</span>
+          <ul className="mt-4 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+            {byCategory.map((c) => (
+              <li key={c.category}>
+                <div className="mb-1 flex justify-between gap-3">
+                  <span className="text-fg-2">{label(c.category)}</span>
+                  <span className="num">{money(c.total, company.currency)}</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-surface-2">
+                  <div className="h-1.5 rounded-full bg-series-1" style={{ width: `${(c.total / maxCat) * 100}%` }} />
+                </div>
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      <AddPanel title="Log an expense" open={list.length === 0}>
+      <AddPanel title="Log an expense" open={list.length === 0 || add === "1"}>
         <form action={addExpense}>
           <FormGrid>
             <Field label="Type">

@@ -22,7 +22,7 @@ export function DeleteButton({
       <button
         type="submit"
         aria-label={`Delete ${what}`}
-        className="rounded p-1.5 text-muted hover:bg-brake-soft hover:text-brake"
+        className="rounded p-1.5 text-muted hover:bg-neg-soft hover:text-neg"
       >
         <Trash2 size={16} />
       </button>

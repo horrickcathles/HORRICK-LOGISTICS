@@ -1,41 +1,191 @@
 @import "tailwindcss";
 
-/* Horrick Logistics tokens
-   ink     — deep road-green black, sidebar and text
-   signal  — hi-vis road-marking yellow, the one loud colour
-   paper   — cool off-white page
-   moss    — money in
-   brake   — money out / warnings */
-@theme {
-  --color-ink: #17201b;
-  --color-ink-2: #26322b;
-  --color-ink-3: #3b4a41;
-  --color-paper: #f2f4f1;
-  --color-line: #dde2dc;
-  --color-muted: #66736b;
-  --color-signal: #f2b705;
-  --color-signal-soft: #fdf3cf;
-  --color-moss: #1f6f50;
-  --color-moss-soft: #e1f0e8;
-  --color-brake: #b4372a;
-  --color-brake-soft: #f8e3df;
-  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+/* ─────────────────────────────────────────────────────────────────────────────
+   Horrick Logistics design tokens
+   Every colour in the app comes from these roles. Components never use raw hex.
+
+   bg / surface / surface-2  page, cards, subtle fills
+   line                      hairline borders and dividers
+   fg / fg-2 / muted         primary, secondary and tertiary text
+   navy                      the command rail (same in both themes)
+   accent                    Horrick blue: primary actions, focus, selection
+   pos / neg / warn          money in / money out & errors / attention
+   series-1 / series-2       chart identity colours (revenue / costs), validated
+                             for colour-blind separation in both themes
+   ──────────────────────────────────────────────────────────────────────────── */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --bg: #f3f5fa;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --line: #e1e6ed;
+  --line-strong: #c9d1dc;
+  --fg: #0b1526;
+  --fg-2: #344256;
+  --muted: #627089;
+  --navy: #060b1a;
+  --navy-2: #0e1730;
+  --navy-3: #172447;
+  --accent: #2f5bff;
+  --accent-hover: #1f47e6;
+  --accent-soft: #e9eeff;
+  --accent-fg: #1f47e6;
+  --cyan: #0891b2;
+  --glow: 0 0 0 1px rgb(47 91 255 / 0.12), 0 8px 24px -8px rgb(47 91 255 / 0.35);
+  --pos: #0c7a4d;
+  --pos-soft: #e5f4ed;
+  --neg: #c2352b;
+  --neg-soft: #fbeae8;
+  --warn: #a5560a;
+  --warn-soft: #fdf2e2;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --shadow: 0 1px 2px rgb(11 21 38 / 0.04), 0 1px 1px rgb(11 21 38 / 0.03);
+  --shadow-pop: 0 12px 32px -8px rgb(11 21 38 / 0.22), 0 2px 6px rgb(11 21 38 / 0.08);
 }
+
+.dark {
+  color-scheme: dark;
+  --bg: #050914;
+  --surface: #0b1222;
+  --surface-2: #111a2e;
+  --line: #1a2540;
+  --line-strong: #27355a;
+  --fg: #e7ecf3;
+  --fg-2: #b6c2d2;
+  --muted: #8291a7;
+  --navy: #030712;
+  --navy-2: #0b1428;
+  --navy-3: #142246;
+  --accent: #4d7cff;
+  --accent-hover: #6b93ff;
+  --accent-soft: #12204a;
+  --accent-fg: #94b0ff;
+  --cyan: #22d3ee;
+  --glow: 0 0 0 1px rgb(77 124 255 / 0.25), 0 10px 30px -10px rgb(77 124 255 / 0.55);
+  --pos: #3fb47f;
+  --pos-soft: #0e2a1f;
+  --neg: #f0736a;
+  --neg-soft: #331816;
+  --warn: #e3a447;
+  --warn-soft: #2e2211;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --shadow: inset 0 1px 0 rgb(255 255 255 / 0.035);
+  --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--muted);
+  --color-navy: var(--navy);
+  --color-navy-2: var(--navy-2);
+  --color-navy-3: var(--navy-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-pos: var(--pos);
+  --color-pos-soft: var(--pos-soft);
+  --color-neg: var(--neg);
+  --color-neg-soft: var(--neg-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-cyan: var(--cyan);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-pop);
+  --shadow-glow: var(--glow);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Type scale (Tailwind defaults, tightened for display sizes)
+   xs 12 · sm 14 · base 16 · lg 18 · xl 20 · 2xl 24 · 3xl 30 */
 
 body {
-  background: var(--color-paper);
-  color: var(--color-ink);
-  font-feature-settings: "tnum" 1;
+  background: var(--bg);
+  color: var(--fg);
+  font-feature-settings: "cv11" 1, "ss01" 1;
+  -webkit-font-smoothing: antialiased;
 }
 
+/* Headings and big figures */
 .display {
-  font-stretch: 112%;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.022em;
+}
+
+/* Brand gradient: electric blue to cyan */
+.brand-gradient {
+  background-image: linear-gradient(120deg, #2f5bff 0%, #4d7cff 45%, #22d3ee 100%);
+}
+.brand-text {
+  background-image: linear-gradient(100deg, var(--accent) 0%, var(--cyan) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Command rail: deep navy with a soft electric glow at the top */
+.rail {
+  background:
+    radial-gradient(120% 40% at 0% 0%, rgb(77 124 255 / 0.16) 0%, transparent 60%),
+    radial-gradient(80% 30% at 100% 100%, rgb(34 211 238 / 0.07) 0%, transparent 70%),
+    var(--navy);
+}
+
+/* Spotlight card: the one number that matters most */
+.spotlight {
+  background:
+    radial-gradient(120% 120% at 100% 0%, rgb(34 211 238 / 0.22) 0%, transparent 55%),
+    radial-gradient(100% 140% at 0% 100%, rgb(77 124 255 / 0.35) 0%, transparent 60%),
+    linear-gradient(160deg, #0b1636 0%, #060b1a 100%);
+  border-color: rgb(77 124 255 / 0.35) !important;
+  box-shadow: var(--glow);
+}
+
+/* Faint engineering grid for hero areas */
+.grid-bg {
+  background-image:
+    linear-gradient(rgb(148 176 255 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(148 176 255 / 0.06) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+@keyframes dash {
+  to { stroke-dashoffset: -40; }
+}
+.route-flow {
+  stroke-dasharray: 6 14;
+  animation: dash 1.6s linear infinite;
+}
+@keyframes pulse-ring {
+  0% { r: 4; opacity: 0.8; }
+  100% { r: 14; opacity: 0; }
+}
+.pulse {
+  animation: pulse-ring 2s ease-out infinite;
+}
+
+/* Every number lines up in columns */
+.num,
+table {
+  font-variant-numeric: tabular-nums;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-signal);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
+  border-radius: 4px;
 }
 
 details > summary {
@@ -45,8 +195,29 @@ details > summary::-webkit-details-marker {
   display: none;
 }
 
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--line) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 6px;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.rise {
+  animation: rise 0.24s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
   }

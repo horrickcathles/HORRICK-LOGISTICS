@@ -22,7 +22,7 @@ export function StatusSelect({
         defaultValue={value}
         aria-label="Status"
         onChange={(e) => e.currentTarget.form?.requestSubmit()}
-        className="rounded border border-line bg-white px-2 py-1 text-xs"
+        className="rounded-md border border-line-strong bg-surface px-2 py-1 text-xs text-fg hover:border-muted/60"
       >
         {options.map((o) => (
           <option key={o} value={o}>

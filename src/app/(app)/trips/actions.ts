@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { done, num, text } from "@/lib/form";
+import { todayIn } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
 
 export async function addTrip(fd: FormData) {
@@ -27,7 +28,7 @@ export async function setTripStatus(fd: FormData) {
   const supabase = await createClient();
   const status = text(fd, "status");
   const patch: Record<string, unknown> = { status };
-  if (status === "delivered") patch.end_date = new Date().toISOString().slice(0, 10);
+  if (status === "delivered") patch.end_date = todayIn();
   const { error } = await supabase.from("trips").update(patch).eq("id", text(fd, "id"));
   revalidatePath("/trips");
   revalidatePath("/dashboard");
