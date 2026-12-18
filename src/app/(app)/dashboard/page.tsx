@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { OverviewView } from "@/components/overview/overview-view";
+import { getDict } from "@/lib/i18n-server";
 import { resolvePeriod, todayIn } from "@/lib/period";
 import { loadOverview } from "@/lib/queries/overview";
 import { getSession } from "@/lib/session";
@@ -18,7 +19,7 @@ export default async function DashboardPage({
   const period = resolvePeriod(params, today);
   const truck = params.truck && /^[0-9a-f-]{36}$/i.test(params.truck) ? params.truck : null;
 
-  const data = await loadOverview(supabase, period, today, truck, company.currency);
+  const [data, { t }] = await Promise.all([loadOverview(supabase, period, today, truck, company.currency), getDict()]);
 
   return (
     <OverviewView
@@ -29,6 +30,7 @@ export default async function DashboardPage({
       firstName={fullName.split(/[\s@]/)[0] || "there"}
       truck={truck}
       today={today}
+      t={t}
     />
   );
 }

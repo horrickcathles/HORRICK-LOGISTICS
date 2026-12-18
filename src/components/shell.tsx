@@ -32,7 +32,9 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LanguagePicker } from "@/components/language-picker";
 import { RoadMark } from "@/components/road-mark";
+import type { Dict, Lang } from "@/lib/i18n";
 import { MODULE_GROUPS, MODULES, type AppModule } from "@/lib/modules";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -93,7 +95,8 @@ export function ThemeToggle() {
 
 /* ───────────────────────────── Navigation ───────────────────────────── */
 
-function NavItem({ m, onNavigate }: { m: AppModule; onNavigate?: () => void }) {
+function NavItem({ m, onNavigate, t }: { m: AppModule; onNavigate?: () => void; t: Dict }) {
+  const name = (t.modules as Record<string, string>)[m.key] ?? m.label;
   const path = usePathname();
   const Icon = ICONS[m.icon] ?? Gauge;
 
@@ -106,9 +109,9 @@ function NavItem({ m, onNavigate }: { m: AppModule; onNavigate?: () => void }) {
           className="flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-[7px] text-[13px] text-white/35"
         >
           <Icon size={16} strokeWidth={1.75} />
-          <span className="flex-1 truncate">{m.label}</span>
+          <span className="flex-1 truncate">{name}</span>
           <span className="rounded border border-white/10 px-1 py-px text-[9px] font-semibold tracking-wider text-white/40 uppercase">
-            {m.status === "needs_integration" ? "Setup" : "Soon"}
+            {m.status === "needs_integration" ? t.setup : t.soon}
           </span>
         </span>
       </li>
@@ -130,21 +133,21 @@ function NavItem({ m, onNavigate }: { m: AppModule; onNavigate?: () => void }) {
       >
         {active && <span className="absolute inset-y-1.5 -left-3 w-[3px] rounded-r bg-gradient-to-b from-[#4d7cff] to-[#22d3ee] shadow-[0_0_12px_#4d7cff]" aria-hidden />}
         <Icon size={16} strokeWidth={1.75} className={active ? "text-[#7dd3fc]" : ""} />
-        <span className="truncate">{m.label}</span>
+        <span className="truncate">{name}</span>
       </Link>
     </li>
   );
 }
 
-function NavGroups({ onNavigate }: { onNavigate?: () => void }) {
+function NavGroups({ onNavigate, t }: { onNavigate?: () => void; t: Dict }) {
   return (
     <nav aria-label="Main" className="space-y-5">
       {MODULE_GROUPS.map((g) => (
         <div key={g}>
-          <p className="mb-1.5 px-2.5 text-[10px] font-semibold tracking-[0.16em] text-white/30 uppercase">{g}</p>
+          <p className="mb-1.5 px-2.5 text-[10px] font-semibold tracking-[0.16em] text-white/30 uppercase">{t.groups[g]}</p>
           <ul className="space-y-px">
             {MODULES.filter((m) => m.group === g).map((m) => (
-              <NavItem key={m.key} m={m} onNavigate={onNavigate} />
+              <NavItem key={m.key} m={m} onNavigate={onNavigate} t={t} />
             ))}
           </ul>
         </div>
@@ -153,7 +156,7 @@ function NavGroups({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-function RailFooter({ company, person, signOut }: ShellProps) {
+function RailFooter({ company, person, signOut, lang, t }: ShellProps) {
   const initials = person
     .split(/[\s@.]/)
     .filter(Boolean)
@@ -162,7 +165,10 @@ function RailFooter({ company, person, signOut }: ShellProps) {
     .join("");
   return (
     <div className="space-y-3 border-t border-white/[0.07] pt-3">
-      <ThemeToggle />
+      <div className="grid grid-cols-2 gap-2">
+        <LanguagePicker value={lang} label={t.language} />
+        <ThemeToggle />
+      </div>
       <div className="flex items-center gap-2.5">
         <span className="brand-gradient grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold text-white">{initials || "H"}</span>
         <span className="min-w-0 flex-1">
@@ -170,7 +176,7 @@ function RailFooter({ company, person, signOut }: ShellProps) {
           <span className="block truncate text-[11px] text-white/45">{person}</span>
         </span>
         <form action={signOut}>
-          <button className="grid size-7 place-items-center rounded text-white/45 hover:bg-navy-2 hover:text-white" aria-label="Sign out" title="Sign out">
+          <button className="grid size-7 place-items-center rounded text-white/45 hover:bg-navy-2 hover:text-white" aria-label={t.signOut} title={t.signOut}>
             <LogOut size={15} />
           </button>
         </form>
@@ -179,16 +185,16 @@ function RailFooter({ company, person, signOut }: ShellProps) {
   );
 }
 
-type ShellProps = { company: string; person: string; signOut: () => Promise<void> };
+type ShellProps = { company: string; person: string; signOut: () => Promise<void>; lang: Lang; t: Dict };
 
-function SearchButton({ onOpen }: { onOpen: () => void }) {
+function SearchButton({ onOpen, label }: { onOpen: () => void; label: string }) {
   return (
     <button
       onClick={onOpen}
       className="flex w-full items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 text-[13px] text-white/50 transition-colors hover:border-[#4d7cff]/40 hover:bg-[#4d7cff]/[0.06] hover:text-white/85"
     >
       <Search size={14} />
-      <span className="flex-1 text-left">Search or jump to…</span>
+      <span className="flex-1 truncate text-left">{label}</span>
       <kbd className="rounded bg-white/10 px-1.5 font-sans text-[10px] text-white/60">⌘K</kbd>
     </button>
   );
@@ -220,9 +226,9 @@ export function AppShell({ children, ...props }: ShellProps & { children: React.
         <div className="px-1.5">
           <RoadMark />
         </div>
-        <SearchButton onOpen={() => setPaletteOpen(true)} />
+        <SearchButton onOpen={() => setPaletteOpen(true)} label={props.t.search} />
         <div className="flex-1">
-          <NavGroups />
+          <NavGroups t={props.t} />
         </div>
         <RailFooter {...props} />
       </aside>
@@ -252,7 +258,7 @@ export function AppShell({ children, ...props }: ShellProps & { children: React.
               </button>
             </div>
             <div className="flex-1">
-              <NavGroups onNavigate={() => setDrawerOpen(false)} />
+              <NavGroups onNavigate={() => setDrawerOpen(false)} t={props.t} />
             </div>
             <RailFooter {...props} />
           </div>

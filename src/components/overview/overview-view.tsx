@@ -6,6 +6,7 @@ import { Badge, ButtonLink, Card, CardHeader, Definition, EmptyState, FilterTabs
 import { compact, label, money, number, percent, relativeTime, shortDate } from "@/lib/format";
 import { change, DEFINITIONS } from "@/lib/metrics";
 import { PERIOD_LABELS, PERIODS, type Period } from "@/lib/period";
+import type { Dict } from "@/lib/i18n";
 import type { OverviewData } from "@/lib/queries/overview";
 
 type Props = {
@@ -16,6 +17,7 @@ type Props = {
   firstName: string;
   truck: string | null;
   today: string;
+  t: Dict;
 };
 
 /* ───────────────────────────── Building blocks ───────────────────────────── */
@@ -130,7 +132,8 @@ function Controls({ period, truck, trucks }: { period: Period; truck: string | n
 
 /* ───────────────────────────── The page ───────────────────────────── */
 
-export function OverviewView({ data, period, currency, company, firstName, truck, today }: Props) {
+export function OverviewView({ data, period, currency, company, firstName, truck, today, t }: Props) {
+  const tx = t.overview;
   const o = data.overview;
   const c = o.current;
   const p = o.previous;
@@ -156,10 +159,10 @@ export function OverviewView({ data, period, currency, company, firstName, truck
         eyebrow={`${company} · ${period.label}${truckPlate ? ` · ${truckPlate}` : ""}`}
         title={
           <>
-            Habari, <span className="brand-text">{firstName}</span>
+            {t.greeting}, <span className="brand-text">{firstName}</span>
           </>
         }
-        description="Every figure below is an actual, calculated from the trips and expenses you've recorded."
+        description={tx.intro}
       />
       <Controls period={period} truck={truck} trucks={data.trucks} />
 
@@ -189,19 +192,19 @@ export function OverviewView({ data, period, currency, company, firstName, truck
       {/* Money */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <HeroKpi
-          title="Trip revenue"
+          title={tx.revenue}
           def={DEFINITIONS.revenue}
           value={money0(c.revenue, currency)}
           foot={<Delta now={c.revenue} before={p.revenue} periodKey={period.key} />}
         />
         <HeroKpi
-          title="Operating expenses"
+          title={tx.expenses}
           def={DEFINITIONS.expenses}
           value={money0(c.expenses, currency)}
           foot={<Delta now={c.expenses} before={p.expenses} invert periodKey={period.key} />}
         />
         <HeroKpi
-          title="Operating profit"
+          title={tx.profit}
           spotlight
           def={DEFINITIONS.profit}
           value={money0(c.profit, currency)}
@@ -210,7 +213,7 @@ export function OverviewView({ data, period, currency, company, firstName, truck
           foot={<Delta now={c.profit} before={p.profit} periodKey={period.key} />}
         />
         <HeroKpi
-          title="Fuel spend"
+          title={tx.fuel}
           def={DEFINITIONS.fuel}
           value={money0(c.fuel, currency)}
           foot={
@@ -224,12 +227,12 @@ export function OverviewView({ data, period, currency, company, firstName, truck
       {/* Trend + fleet */}
       <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-[1fr_340px]">
         <Card>
-          <CardHeader title="Revenue and expenses" description="Last six months, ending with the selected period. Hover a month for its profit." />
+          <CardHeader title={tx.trend} description="Last six months, ending with the selected period. Hover a month for its profit." />
           <TrendChart data={o.trend} currency={currency} />
         </Card>
 
         <Card>
-          <CardHeader title="Fleet right now" description="Live status from your records, not GPS." action={<ButtonLink href="/trucks" variant="ghost">View fleet</ButtonLink>} />
+          <CardHeader title={tx.fleetNow} description="Live status from your records, not GPS." action={<ButtonLink href="/trucks" variant="ghost">View fleet</ButtonLink>} />
           <div className="flex items-baseline gap-2">
             <span className="display num text-4xl font-semibold text-fg">{o.fleet.total}</span>
             <span className="text-sm text-muted">trucks</span>
@@ -323,7 +326,7 @@ export function OverviewView({ data, period, currency, company, firstName, truck
       {/* Trucks + expenses */}
       <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Profit by truck" description={<>{split ? "Top and bottom performers" : "Ranked by operating profit"}, {period.label} <Definition text={DEFINITIONS.truckProfit} /></>} />
+          <CardHeader title={tx.byTruck} description={<>{split ? "Top and bottom performers" : "Ranked by operating profit"}, {period.label} <Definition text={DEFINITIONS.truckProfit} /></>} />
           {o.truckProfit.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted">No trips or truck expenses in this period.</p>
           ) : (
@@ -340,7 +343,7 @@ export function OverviewView({ data, period, currency, company, firstName, truck
         </Card>
 
         <Card>
-          <CardHeader title="Where the money went" description={`${money(c.expenses, currency)} of operating expenses, ${period.label}`} />
+          <CardHeader title={tx.moneyWent} description={`${money(c.expenses, currency)} of operating expenses, ${period.label}`} />
           {o.expenseBreakdown.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted">No expenses in this period.</p>
           ) : (
@@ -367,7 +370,7 @@ export function OverviewView({ data, period, currency, company, firstName, truck
       <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-[1fr_380px]">
         <Card padded={false}>
           <div className="p-5 pb-0">
-            <CardHeader title="Most profitable routes" description={<>Trips started this period <Definition text={DEFINITIONS.routeProfit} /></>} />
+            <CardHeader title={tx.routes} description={<>Trips started this period <Definition text={DEFINITIONS.routeProfit} /></>} />
           </div>
           {o.routes.length === 0 ? (
             <p className="px-5 pt-4 pb-10 text-center text-sm text-muted">No trips in this period.</p>
@@ -404,7 +407,7 @@ export function OverviewView({ data, period, currency, company, firstName, truck
 
         <div className="min-w-0 space-y-3">
           <Card>
-            <CardHeader title="On the road" description={`${data.onRoad.length} trip${data.onRoad.length === 1 ? "" : "s"} in transit`} />
+            <CardHeader title={tx.onRoad} description={`${data.onRoad.length} trip${data.onRoad.length === 1 ? "" : "s"} in transit`} />
             {data.onRoad.length === 0 ? (
               <p className="text-sm text-muted">
                 Nothing in transit. Set a trip to <span className="font-medium text-fg-2">In transit</span> on{" "}
@@ -436,7 +439,7 @@ export function OverviewView({ data, period, currency, company, firstName, truck
           </Card>
 
           <Card>
-            <CardHeader title="Needs attention" />
+            <CardHeader title={tx.attention} />
             {data.licences.length === 0 && o.fleet.maintenance === 0 && data.reminders.length === 0 && data.receivables.overdueCount === 0 ? (
               <p className="text-sm text-muted">Nothing due in the next 30 days. Licences, insurance, inspections and services are all in date.</p>
             ) : (
@@ -481,7 +484,7 @@ export function OverviewView({ data, period, currency, company, firstName, truck
           </Card>
 
           <Card>
-            <CardHeader title="Recent activity" />
+            <CardHeader title={tx.activity} />
             {data.activity.length === 0 ? (
               <p className="text-sm text-muted">Trips and expenses you record will appear here.</p>
             ) : (

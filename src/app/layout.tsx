@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
 import "./globals.css";
+import { getLang } from "@/lib/i18n-server";
 
 export const metadata: Metadata = {
   title: { default: "Horrick Logistics", template: "%s · Horrick Logistics" },
@@ -16,9 +17,10 @@ export const viewport: Viewport = {
 // Applies the saved theme before first paint, so there is no light/dark flash.
 const themeScript = `(function(){try{var t=localStorage.getItem('theme');var d=t!=='light'&&(t==='dark'||t===null||matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const lang = await getLang();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={lang} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
