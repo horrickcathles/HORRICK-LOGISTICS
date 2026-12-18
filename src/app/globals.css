@@ -78,6 +78,44 @@
   --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
 }
 
+/* Phone & tablet sign-in page: always the dark, futuristic look */
+@media (max-width: 1023.98px) {
+  .mobile-dark {
+    background:
+      radial-gradient(120% 40% at 0% 0%, rgb(77 124 255 / 0.16) 0%, transparent 60%),
+      radial-gradient(80% 30% at 100% 100%, rgb(34 211 238 / 0.07) 0%, transparent 70%),
+      #030712 !important;
+  color-scheme: dark;
+  --bg: #050914;
+  --surface: #0b1222;
+  --surface-2: #111a2e;
+  --line: #1a2540;
+  --line-strong: #27355a;
+  --fg: #e7ecf3;
+  --fg-2: #b6c2d2;
+  --muted: #8291a7;
+  --navy: #030712;
+  --navy-2: #0b1428;
+  --navy-3: #142246;
+  --accent: #4d7cff;
+  --accent-hover: #6b93ff;
+  --accent-soft: #12204a;
+  --accent-fg: #94b0ff;
+  --cyan: #22d3ee;
+  --glow: 0 0 0 1px rgb(77 124 255 / 0.25), 0 10px 30px -10px rgb(77 124 255 / 0.55);
+  --pos: #3fb47f;
+  --pos-soft: #0e2a1f;
+  --neg: #f0736a;
+  --neg-soft: #331816;
+  --warn: #e3a447;
+  --warn-soft: #2e2211;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --shadow: inset 0 1px 0 rgb(255 255 255 / 0.035);
+  --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -159,6 +197,14 @@ body {
     linear-gradient(rgb(148 176 255 / 0.06) 1px, transparent 1px),
     linear-gradient(90deg, rgb(148 176 255 / 0.06) 1px, transparent 1px);
   background-size: 40px 40px;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.float {
+  animation: float 6s ease-in-out infinite;
 }
 
 @keyframes dash {
