@@ -32,10 +32,12 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertsBell } from "@/components/alerts-bell";
 import { Assistant } from "@/components/assistant";
 import { LanguagePicker } from "@/components/language-picker";
 import { RoadMark } from "@/components/road-mark";
 import type { Dict, Lang } from "@/lib/i18n";
+import type { Alerts } from "@/lib/queries/notifications";
 import { MODULE_GROUPS, MODULES, type AppModule } from "@/lib/modules";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -204,7 +206,7 @@ function RailFooter({ company, person, signOut, lang, t }: ShellProps) {
   );
 }
 
-type ShellProps = { company: string; person: string; signOut: () => Promise<void>; lang: Lang; t: Dict };
+type ShellProps = { company: string; person: string; role: string | null; signOut: () => Promise<void>; lang: Lang; t: Dict; alerts: Alerts };
 
 function SearchButton({ onOpen, label }: { onOpen: () => void; label: string }) {
   return (
@@ -245,7 +247,12 @@ export function AppShell({ children, ...props }: ShellProps & { children: React.
         <div className="px-1.5">
           <RoadMark />
         </div>
-        <SearchButton onOpen={() => setPaletteOpen(true)} label={props.t.search} />
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <SearchButton onOpen={() => setPaletteOpen(true)} label={props.t.search} />
+          </div>
+          <AlertsBell alerts={props.alerts} placement="rail" />
+        </div>
         <div className="flex-1">
           <NavGroups t={props.t} />
         </div>
@@ -260,6 +267,7 @@ export function AppShell({ children, ...props }: ShellProps & { children: React.
           <button onClick={() => setPaletteOpen(true)} className="grid size-9 place-items-center rounded-md text-white/70 hover:bg-navy-2" aria-label="Search">
             <Search size={18} />
           </button>
+          <AlertsBell alerts={props.alerts} placement="top" />
           <button onClick={() => setDrawerOpen(true)} className="grid size-9 place-items-center rounded-md text-white/70 hover:bg-navy-2" aria-label="Open menu">
             <Menu size={20} />
           </button>
@@ -289,7 +297,7 @@ export function AppShell({ children, ...props }: ShellProps & { children: React.
       </main>
 
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
-      <Assistant lang={props.lang} />
+      <Assistant lang={props.lang} mode="manager" />
     </div>
   );
 }
@@ -307,7 +315,7 @@ function buildCommands(): Command[] {
     run: (r) => r.push(m.href!),
   }));
   const create: Command[] = [
-    { id: "ask-ai", label: "Ask the AI assistant", hint: "AI", icon: Sparkles, run: () => window.dispatchEvent(new Event("open-assistant")) },
+    { id: "ask-ai", label: "Ask Horrick AI", hint: "AI", icon: Sparkles, run: () => window.dispatchEvent(new Event("open-assistant")) },
     { id: "new-trip", label: "New trip", hint: "Create", icon: Plus, run: (r) => r.push("/trips?add=1") },
     { id: "new-truck", label: "Add truck", hint: "Create", icon: Plus, run: (r) => r.push("/trucks?add=1") },
     { id: "new-driver", label: "Add driver", hint: "Create", icon: Plus, run: (r) => r.push("/drivers?add=1") },
@@ -321,6 +329,8 @@ function buildCommands(): Command[] {
     { id: "p-month", label: "Overview: this month", hint: "View", icon: Gauge, run: (r) => r.push("/dashboard?period=month") },
     { id: "p-last", label: "Overview: last month", hint: "View", icon: Gauge, run: (r) => r.push("/dashboard?period=last_month") },
     { id: "p-year", label: "Overview: this year", hint: "View", icon: Gauge, run: (r) => r.push("/dashboard?period=year") },
+    { id: "d-board", label: "Dispatch board", hint: "View", icon: ClipboardList, run: (r) => r.push("/dispatch") },
+    { id: "e-approve", label: "Approve driver expenses", hint: "View", icon: Fuel, run: (r) => r.push("/expenses#approvals") },
     { id: "t-transit", label: "Trips in transit", hint: "View", icon: Route, run: (r) => r.push("/trips?status=in_transit") },
     { id: "t-delayed", label: "Delayed trips", hint: "View", icon: Route, run: (r) => r.push("/trips?status=delayed") },
     { id: "i-overdue", label: "Overdue invoices", hint: "View", icon: Receipt, run: (r) => r.push("/invoices?state=overdue") },

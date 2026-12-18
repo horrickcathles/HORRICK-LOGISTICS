@@ -14,7 +14,7 @@ export async function signIn(formData: FormData) {
     password: String(formData.get("password") ?? ""),
   });
   if (error) back("signin", error.message);
-  redirect("/dashboard");
+  redirect("/");
 }
 
 export async function signUp(formData: FormData) {
@@ -37,7 +37,7 @@ export async function signUp(formData: FormData) {
   if (!data.session) {
     redirect(`/login?mode=signin&message=${encodeURIComponent("Check your email and click the link to confirm your account, then sign in.")}`);
   }
-  redirect("/dashboard");
+  redirect("/");
 }
 
 export async function signOut() {

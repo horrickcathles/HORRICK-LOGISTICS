@@ -30,6 +30,8 @@ export type Driver = {
   license_expiry: string | null;
   status: "active" | "on_leave" | "inactive";
   archived_at: string | null;
+  /** The driver's login, once they use the driver app (migration 003) */
+  user_id?: string | null;
 };
 
 export type Trip = {
@@ -51,6 +53,9 @@ export type Trip = {
   status: TripStatus;
   revenue: number;
   notes: string | null;
+  /** From migration 003 */
+  driver_instructions?: string | null;
+  tracking_token?: string | null;
 };
 
 export type Expense = {

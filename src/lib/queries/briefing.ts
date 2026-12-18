@@ -1,0 +1,99 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { buildBriefing, type Briefing } from "@/lib/briefing";
+import { addDays, resolvePeriod } from "@/lib/period";
+import { loadOverview, type OverviewData } from "@/lib/queries/overview";
+
+type Company = { currency: string };
+const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
+
+/**
+ * Gathers the facts for today's briefing (RLS-scoped to the signed-in company)
+ * and ranks them. Pass this month's overview if the page already loaded it.
+ */
+export async function loadBriefing(supabase: SupabaseClient, company: Company, today: string, monthData?: OverviewData): Promise<Briefing> {
+  const period = resolvePeriod({ period: "month" }, today);
+  const soon = addDays(today, 2);
+  const weekAgo = new Date(Date.parse(today + "T00:00:00Z") - 7 * 86_400_000).toISOString();
+
+  const [data, unassigned, departures, arrivals, overdue, problems, pending, late] = await Promise.all([
+    monthData ? Promise.resolve(monthData) : loadOverview(supabase, period, today, null, company.currency),
+    supabase
+      .from("trips")
+      .select("reference, origin, destination, start_date, truck_id, driver_id")
+      .in("status", ["draft", "planned", "assigned", "ready"])
+      .lte("start_date", soon)
+      .or("truck_id.is.null,driver_id.is.null")
+      .order("start_date")
+      .limit(10),
+    supabase.from("trips").select("id", { count: "exact", head: true }).in("status", ["planned", "assigned", "ready"]).eq("start_date", today),
+    supabase.from("trips").select("id", { count: "exact", head: true }).in("status", ["in_transit", "delayed"]).eq("expected_arrival", today),
+    supabase.from("invoice_summary").select("number, customer_id, balance, due_date, currency, fx_rate").eq("state", "overdue").order("balance", { ascending: false }).limit(3),
+    // These two need migration 003; before it runs they simply come back empty.
+    supabase
+      .from("trip_events")
+      .select("id, problem, severity, location, detail, created_at, driver:drivers(full_name), trip:trips(reference)")
+      .eq("kind", "problem")
+      .is("resolved_at", null)
+      .gte("created_at", weekAgo)
+      .order("created_at", { ascending: false })
+      .limit(5),
+    supabase.from("expense_submissions").select("amount").eq("status", "pending"),
+    supabase
+      .from("trips")
+      .select("reference, origin, destination, expected_arrival, status, truck:trucks(plate_number)")
+      .or(`status.eq.delayed,and(status.eq.in_transit,expected_arrival.lt.${today})`)
+      .order("expected_arrival", { nullsFirst: false })
+      .limit(5),
+  ]);
+
+  const custIds = [...new Set((overdue.data ?? []).map((i) => i.customer_id))];
+  const { data: customers } = custIds.length ? await supabase.from("customers").select("id, name").in("id", custIds) : { data: [] };
+  const custName = new Map((customers ?? []).map((c) => [c.id, c.name as string]));
+  const o = data.overview;
+
+  return buildBriefing({
+    today,
+    currency: company.currency,
+    month: o.current,
+    lastMonth: o.previous,
+    fleet: { total: o.fleet.total, onTrip: o.fleet.onTrip, available: o.fleet.available, maintenance: o.fleet.maintenance },
+    trips: { inTransit: o.tripCounts.inTransit, delayed: o.tripCounts.delayed, departuresToday: departures.count ?? 0, arrivalsDueToday: arrivals.count ?? 0 },
+    delayed: (late.data ?? []).map((t) => ({
+      reference: t.reference,
+      route: `${t.origin} → ${t.destination}`,
+      plate: one(t.truck as { plate_number: string } | { plate_number: string }[] | null)?.plate_number ?? null,
+      expected: t.expected_arrival,
+      markedDelayed: t.status === "delayed",
+    })),
+    problems: (problems.data ?? []).map((p) => ({
+      id: p.id,
+      driver: one(p.driver as { full_name: string } | { full_name: string }[] | null)?.full_name ?? null,
+      problem: p.problem ?? "other",
+      severity: p.severity,
+      location: p.location,
+      detail: p.detail,
+      at: p.created_at,
+      reference: one(p.trip as { reference: string } | { reference: string }[] | null)?.reference ?? null,
+    })),
+    unassigned: (unassigned.data ?? []).map((t) => ({
+      reference: t.reference,
+      route: `${t.origin} → ${t.destination}`,
+      start_date: t.start_date,
+      missing: [...(t.truck_id ? [] : ["truck" as const]), ...(t.driver_id ? [] : ["driver" as const])],
+    })),
+    overdueInvoices: (overdue.data ?? []).map((i) => ({
+      number: i.number,
+      customer: custName.get(i.customer_id) ?? "a customer",
+      balance: Number(i.balance) * (i.currency === company.currency ? 1 : Number(i.fx_rate) || 1),
+      due_date: i.due_date,
+    })),
+    receivables: data.receivables,
+    reminders: data.reminders,
+    licences: data.licences.map((d) => ({ full_name: d.full_name, license_expiry: d.license_expiry as string })),
+    pendingApprovals: {
+      count: (pending.data ?? []).length,
+      total: (pending.data ?? []).reduce((s, r) => s + Number(r.amount), 0),
+    },
+  });
+}

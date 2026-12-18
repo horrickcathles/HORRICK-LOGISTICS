@@ -22,7 +22,7 @@ export const MODULES: AppModule[] = [
 
   { key: "fleet", label: "Fleet Management", group: "Operations", icon: "Truck", href: "/trucks", status: "live" },
   { key: "trips", label: "Trip Management", group: "Operations", icon: "Route", href: "/trips", status: "live" },
-  { key: "dispatch", label: "Dispatch & Operations", group: "Operations", icon: "ClipboardList", status: "soon", note: "Phase 3: dispatch board and trip workflow" },
+  { key: "dispatch", label: "Dispatch & Operations", group: "Operations", icon: "ClipboardList", href: "/dispatch", status: "live" },
   { key: "tracking", label: "Live Tracking", group: "Operations", icon: "MapPin", status: "needs_integration", note: "Needs a GPS / telematics data source" },
 
   { key: "drivers", label: "Drivers & Staff", group: "People & customers", icon: "Users", href: "/drivers", status: "live" },
@@ -35,10 +35,10 @@ export const MODULES: AppModule[] = [
   { key: "maintenance", label: "Maintenance & Repairs", group: "Assets & compliance", icon: "Wrench", href: "/maintenance", status: "live" },
   { key: "documents", label: "Documents & Compliance", group: "Assets & compliance", icon: "FileCheck2", status: "soon", note: "Phase 3: insurance, licences and expiry tracking" },
 
-  { key: "ai", label: "AI Intelligence", group: "Intelligence", icon: "Sparkles", status: "live", note: "Speak or type: logs expenses, creates trips, answers questions" },
+  { key: "ai", label: "Horrick AI", group: "Intelligence", icon: "Sparkles", status: "live", note: "Speak or type: it prepares the change, you confirm" },
   { key: "reports", label: "Reports & Analytics", group: "Intelligence", icon: "BarChart3", status: "soon", note: "Phase 3: CSV, PDF and printable reports" },
 
-  { key: "notifications", label: "Notifications", group: "Workspace", icon: "Bell", status: "soon", note: "Phase 3: in-app alerts, then email / SMS / WhatsApp" },
+  { key: "notifications", label: "Notifications", group: "Workspace", icon: "Bell", href: "/notifications", status: "live" },
   { key: "integrations", label: "Integrations", group: "Workspace", icon: "Plug", status: "soon", note: "Nothing connected yet" },
   { key: "settings", label: "Administration & Settings", group: "Workspace", icon: "Settings", href: "/settings", status: "live" },
 ];

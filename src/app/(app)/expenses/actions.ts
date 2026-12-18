@@ -33,3 +33,13 @@ export async function deleteExpense(fd: FormData) {
   revalidatePath("/expenses");
   done("/expenses", error, "Expense deleted.");
 }
+
+/** Approve (it becomes a real expense, counted once) or reject a cost a driver sent from the road. */
+export async function reviewSubmission(fd: FormData) {
+  const { supabase } = await requireWrite("expenses", "/expenses");
+  const approve = text(fd, "decision") === "approve";
+  const { error } = await supabase.rpc("review_expense_submission", { p_id: text(fd, "id"), p_approve: approve, p_note: text(fd, "note") });
+  revalidatePath("/expenses");
+  revalidatePath("/dashboard");
+  done("/expenses", error, approve ? "Approved: it now counts in your expenses." : "Rejected. The driver sees it in their app.");
+}

@@ -1,10 +1,13 @@
 import { ConfirmButton } from "@/components/confirm-button";
+import { ShareLink } from "@/components/share-link";
 import { StatusSelect } from "@/components/status-select";
 import { AddPanel, Badge, EmptyState, FilterTabs, StatusPill, Field, FormGrid, Input, Notice, PageHeader, Select, SubmitButton, Table, Td } from "@/components/ui";
 import { shortDate } from "@/lib/format";
+import { hasPhase3 } from "@/lib/phase";
 import { getSession } from "@/lib/session";
+import { appOrigin } from "@/lib/url";
 import { DRIVER_STATUSES, type Driver } from "@/lib/types";
-import { addDriver, setDriverArchived, setDriverStatus } from "./actions";
+import { addDriver, inviteDriver, setDriverArchived, setDriverEmail, setDriverStatus } from "./actions";
 
 function licenceState(expiry: string | null) {
   if (!expiry) return null;
@@ -14,11 +17,18 @@ function licenceState(expiry: string | null) {
   return null;
 }
 
-export default async function DriversPage({ searchParams }: { searchParams: Promise<{ error?: string; message?: string; add?: string; archived?: string }> }) {
-  const { error, message, add, archived } = await searchParams;
-  const { supabase, can } = await getSession();
+export default async function DriversPage({ searchParams }: { searchParams: Promise<{ error?: string; message?: string; add?: string; archived?: string; invited?: string }> }) {
+  const { error, message, add, archived, invited } = await searchParams;
+  const { supabase, can, company } = await getSession();
   const showArchived = archived === "1";
   const editable = can("fleet");
+  const canInvite = can("team");
+  const [phase3, origin, { data: invites }] = await Promise.all([
+    hasPhase3(supabase),
+    appOrigin(),
+    supabase.from("invitations").select("email").eq("role", "driver").is("accepted_at", null),
+  ]);
+  const invitedEmails = new Set((invites ?? []).map((i) => (i.email as string).toLowerCase()));
 
   const [{ data: drivers }, { data: trips }] = await Promise.all([
     showArchived
@@ -36,6 +46,9 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
   }
 
   const list = (drivers ?? []) as Driver[];
+  const justInvited = invited ? list.find((d) => d.id === invited) : undefined;
+  const inviteText = (d: Driver) =>
+    `Hi ${d.full_name.split(" ")[0]}, ${company.name} uses Horrick Logistics for trips. Open the link, tap "Create an account" and use this email: ${d.email}. You'll see your trips and can send fuel, problems and delivery updates from your phone, even by voice.`;
 
   return (
     <>
@@ -49,6 +62,16 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
         />
       </PageHeader>
       <Notice error={error} message={message} />
+      {justInvited && (
+        <div className="rise mb-5 rounded-xl border border-pos/25 bg-pos-soft px-4 py-4 text-sm">
+          <p className="font-semibold text-fg">Invitation ready for {justInvited.full_name}</p>
+          <p className="mt-1 text-fg-2">Send them this message. When they create an account with {justInvited.email}, their trips appear in the driver app automatically.</p>
+          <p className="mt-3 rounded-lg bg-surface px-3 py-2.5 text-fg-2">{inviteText(justInvited)}</p>
+          <div className="mt-3">
+            <ShareLink url={`${origin}/login?mode=signup`} phone={justInvited.phone} message={inviteText(justInvited)} />
+          </div>
+        </div>
+      )}
 
       {editable && !showArchived && <AddPanel title="Add a driver" open={list.length === 0 || add === "1"}>
         <form action={addDriver}>
@@ -79,7 +102,7 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
       {list.length === 0 ? (
         <EmptyState title={showArchived ? "No archived drivers" : "No drivers yet"}>{showArchived ? "Drivers you archive appear here." : "Add a driver above, then assign them to trips."}</EmptyState>
       ) : (
-        <Table head={["Name", "Phone", "Licence", "Licence expiry", "Trips", "Status", ""]}>
+        <Table head={["Name", "Phone", "Licence", "Licence expiry", "Trips", ...(phase3 ? ["Driver app"] : []), "Status", ""]}>
           {list.map((d) => {
             const lic = licenceState(d.license_expiry);
             return (
@@ -99,6 +122,32 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
                   {lic && <div className={`text-xs ${lic.className}`}>{lic.text}</div>}
                 </Td>
                 <Td>{tripCount.get(d.id) ?? 0}</Td>
+                {phase3 && (
+                  <Td className="whitespace-nowrap">
+                    {d.user_id ? (
+                      <Badge tone="pos">Uses the app</Badge>
+                    ) : !d.email ? (
+                      editable ? (
+                        <form action={setDriverEmail} className="flex items-center gap-1.5">
+                          <input type="hidden" name="id" value={d.id} />
+                          <input name="email" type="email" required placeholder="Add email to invite" aria-label={`Email for ${d.full_name}`} className="w-40 rounded-md border border-line-strong bg-surface px-2 py-1 text-xs text-fg" />
+                          <button className="rounded-md border border-line px-2 py-1 text-xs text-fg-2 hover:bg-surface-2">Save</button>
+                        </form>
+                      ) : (
+                        <span className="text-xs text-muted">No email</span>
+                      )
+                    ) : canInvite ? (
+                      <form action={inviteDriver}>
+                        <input type="hidden" name="id" value={d.id} />
+                        <button className="rounded-md border border-line px-2.5 py-1 text-xs font-medium text-accent-fg hover:bg-accent-soft">
+                          {invitedEmails.has(d.email.toLowerCase()) ? "Invited · send again" : "Invite to app"}
+                        </button>
+                      </form>
+                    ) : (
+                      <span className="text-xs text-muted">{invitedEmails.has(d.email.toLowerCase()) ? "Invited" : "Ask an owner to invite"}</span>
+                    )}
+                  </Td>
+                )}
                 <Td>
                   {editable ? <StatusSelect action={setDriverStatus} id={d.id} value={d.status} options={DRIVER_STATUSES} /> : <StatusPill status={d.status} />}
                 </Td>

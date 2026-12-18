@@ -1,78 +1,87 @@
 # Horrick Logistics: development roadmap
 
-The plan for turning v1 into an AI-powered logistics operating system for trucking companies, starting in Tanzania and East Africa.
-Ground rules: no fake data, no fake integrations, no destructive database changes without approval, and every metric has a written definition and a test.
+The plan for turning Horrick Logistics into an AI-powered logistics operating system and global logistics intelligence platform, starting in Tanzania and East Africa. It follows the six phases of the master product brief.
 
-## Where v1 stood (audit, 18 Dec 2026)
+Ground rules: no fake data, no fake integrations, no destructive database changes without approval, every metric has a written definition and a test, and a feature is only "done" when its real workflow works.
 
-**Working:** company sign-up and login, Row Level Security per company, trucks, drivers, trips, fuel & expenses, profit per truck and per trip.
+## Audit against the master brief (19 Dec 2026)
 
-**Problems found:**
+**Working before this round:** company sign-up and login, roles and invitations, Row Level Security per company and role, audit log, fleet with vehicle profiles, trips with references and an 8-stage workflow, drivers, customers, fuel and expenses, maintenance (cost flows into expenses once), invoices and payments with foreign currency, Executive Overview with a tested metrics engine, ⌘K palette, light/dark themes, 6 interface languages (partly translated), and Horrick AI (text and voice) merged on 18 Dec.
+
+**New problems found:**
 
 | # | Problem | Impact | Fixed in |
 |---|---------|--------|----------|
-| 1 | Supabase returns max 1,000 rows per query; totals were summed from truncated lists | Wrong revenue/profit once a company passes 1,000 expenses | Phase 1 ✅ |
-| 2 | "Spent this month" on Fuel & expenses only looked at the latest 300 rows | Wrong monthly total for busy fleets | Phase 1 ✅ |
-| 3 | "Today" was computed in UTC on the server | Trips delivered after 21:00 EAT dated to the wrong day | Phase 1 ✅ |
-| 4 | Expenses linked to a trip but not a truck didn't count toward that truck's profit | Truck profit overstated | Phase 1 ✅ |
-| 5 | Profile policy lets a user update their own `role` | Privilege escalation once roles exist | Phase 2 ✅ |
-| 6 | Foreign keys don't check company: a trip can reference another company's truck/driver id | Cross-tenant data linkage | Phase 2 ✅ |
-| 7 | Every sign-up creates a new company; no invitations | Owners can't add staff | Phase 2 ✅ |
-| 8 | Deletes are permanent; no audit log | No recovery, no accountability | Phase 2 ✅ |
+| 9 | Users with the driver role could read every money table: trip prices, expenses, invoices, customers and other drivers' details | Broke the brief's driver-privacy rule | Phase 3 ✅ (migration 003) |
+| 10 | Drivers had no way to use the app (read-only) | Updates only by phone calls; no proof of delivery | Phase 3 ✅ driver app |
+| 11 | Horrick AI saved changes the moment it understood them, with no record | A misheard voice command could save a wrong amount or plate | Phase 3 ✅ prepare → confirm, AI action log |
+| 12 | No dispatch board, no alerts, no way for customers to follow a shipment | Dispatch done by memory and phone | Phase 3 ✅ |
 
-## Phase 1 — Foundation & Executive Overview ✅ (no database changes)
+Earlier fixes (1–8: row limits, monthly totals, time zone, truck profit attribution, role self-promotion, cross-company links, invitations, permanent deletes) are recorded in git history and the Phase 1 and 2 notes below.
 
-- [x] Design system: navy/blue tokens, Inter, light + dark themes, cards, tables, pills, badges, buttons, skeletons, empty and error states
-- [x] App shell: all 17 modules in grouped navigation, unfinished ones visibly marked *Soon* / *Setup* and not clickable
-- [x] ⌘K / Ctrl+K command palette (navigate, create, switch views and theme), mobile drawer
-- [x] Metrics engine (`src/lib/metrics.ts`) with written definitions, cent-exact money, 26 unit tests
-- [x] Period engine (`src/lib/period.ts`): today, week, month, last month, quarter, year, custom; comparison with previous period; East Africa Time
-- [x] Executive Overview: revenue, expenses, operating profit & margin, fuel, 6-month trend chart with hover + table view, fleet status, utilisation, trip counts, average duration, revenue/cost/profit per km, profit by truck, expense breakdown, most profitable routes, on the road, licence alerts, recent activity, truck filter
-- [x] Metrics that need data we don't collect yet (on-time %, delayed trips, outstanding payments) are shown as locked with the reason, never estimated
-- [x] Fixed audit problems 1–4; Fleet, Trips, Drivers, Fuel & Expenses restyled
+## Phase 1: Foundation ✅
 
-## Phase 2 — Data model, security & money ✅ (migration `002`)
+Design system, app shell with all modules (unfinished ones marked *Soon* / *Setup*), command palette, metrics engine with written definitions and cent-exact money, period engine in East Africa Time, Executive Overview, data-integrity fixes.
 
-- [x] **Security:** roles `owner / admin / finance / operations / driver / viewer`; users can't change their own role; only owners grant owner; a company always keeps an owner; links between records can't cross companies; server-side role checks in every action plus Row Level Security per role
-- [x] **Team:** invitations by email (they sign up and land in your company); role changes; remove members
-- [x] **Audit log:** every create / change / delete recorded by the database, visible to owners & admins
-- [x] **Archive instead of delete** for trucks, drivers, customers (restore any time)
-- [x] **Customers** with TIN, terms, revenue and amount owed; existing free-text clients converted automatically
-- [x] **Trips:** HL-YYYY-NNNN references (existing trips numbered), customer, expected arrival, actual departure, cargo weight, statuses Draft → Scheduled → Assigned → Ready → In transit → Delayed → Completed / Cancelled. Unlocked on-time % and delayed trips
-- [x] **Vehicle profiles:** VIN, engine, type, ownership, acquisition, odometer, service interval, insurance / road licence / inspection expiry, lifetime P&L, cost breakdown, service history
-- [x] **Maintenance:** services, repairs, breakdowns, tyres; reminders by date and km; cost becomes one expense automatically (never double-counted)
-- [x] **Invoices & payments:** invoice from trips + extra lines, INV-YYYY-NNNN numbers, partial payments, overdue, void, printable / PDF, TZS + foreign currency with a user-entered rate. Unlocked outstanding payments
-- [x] Expenses: 13 categories (fuel, allowances, repairs, tyres, insurance, licences, tolls, parking, loading, salary, permits, admin, other), station / vendor, odometer
-- [x] 36 database tests (`npm run test:db`) + 30 metrics tests
+## Phase 2: Core operations
 
-## Phase 3 — Operations depth
+- [x] Roles `owner / admin / finance / operations / driver / viewer`, invitations, audit log, archive instead of delete (migration 002)
+- [x] Fleet profiles, trips with references and statuses, customers, maintenance, invoices and payments
+- [x] **Dispatch board** (`/dispatch`): trips that need a truck or driver, with suggestions that show their reasons (free on the dates, capacity, where the last trip ended, route experience, usual driver of the truck, papers and licence valid); trips on the road with the driver's last update; trucks and drivers free now
+- [x] **Driver app** (`/driver`), see Phase 3 table below
+- [x] **Driver cost approvals** on Fuel & Expenses: fuel and other costs drivers send wait for approval, then become one expense with the receipt photo
+- [ ] Financial intelligence: P&L statement, cash flow (invoiced vs collected vs spent), year-over-year
+- [ ] Fuel intelligence: km/litre from odometer readings (drivers now send them), anomaly alerts that show the underlying records
+- [ ] Driver performance page (Horrick AI can already answer it), documents and compliance uploads with expiry alerts
+- [ ] Reports centre: CSV, PDF, printable
 
-- [ ] Financial Intelligence: P&L statement, cash flow (invoiced vs collected vs spent), year-over-year
-- [ ] Dispatch board (assign truck + driver, readiness checks, status workflow)
-- [ ] Proof-of-delivery uploads (Supabase Storage), documents & compliance with expiry alerts
-- [ ] Fuel intelligence: km/litre from odometer, per-vehicle efficiency, anomaly alerts that show the underlying records
-- [ ] Driver performance (trips, on-time %, km, fuel efficiency, incidents)
-- [ ] In-app notification centre + preferences
-- [ ] Reports centre: CSV, PDF, printable; filters by date, truck, driver, customer
-- [ ] Configurable table columns, pagination, global search across records
+## Phase 3: AI intelligence and the driver app
 
-## Phase 4 — AI Intelligence (needs an AI API key)
-
-- [ ] Server-side assistant that answers questions ("which truck lost money last month?") by calling the metrics engine with tools, scoped by RLS to the signed-in company
-- [ ] Every numeric answer shows its period and data source; forecasts are labelled as forecasts and only offered with enough history
-- [ ] Weekly summary and monthly executive report
-
-## Needs external setup (will not be shown as working until it really works)
-
-| Integration | What's needed |
+| Done | What |
 |---|---|
-| Live tracking | A GPS/telematics provider with an API (e.g. the trackers already fitted to your trucks) |
-| AI assistant | An Anthropic API key stored as a server-only Vercel environment variable |
-| Email alerts | A sending service (e.g. Resend) + verified domain |
-| SMS | An SMS gateway account (e.g. Africa's Talking, Beem) |
-| WhatsApp | A WhatsApp Business API account (Meta) |
-| Mobile money / card payments | Payment provider account (e.g. Selcom, Flutterwave) |
+| ✅ | **Driver app**: mobile-first, English and Kiswahili. Today's trip with route, truck, cargo and office instructions (never prices); Start → I've arrived → Delivered with signed-note photo and receiver; fuel and costs with receipt photo and odometer; problem reports (breakdown, tyre, accident, police, border, weather, fuel, medical); location updates and delays; call or WhatsApp the office; works offline and sends when the connection returns (each update has an id so a retry is saved once); photos shrunk to ~300 KB |
+| ✅ | **Horrick AI v2**: every change it prepares is stored in `ai_actions`, shown with Confirm / Cancel, and only carried out after the person confirms (by tap or by saying "yes" / "ndiyo"); what runs is exactly what was logged and can't be edited; role re-checked at confirm time; owners and admins can review all AI actions |
+| ✅ | Horrick AI tools for managers: business summary for any period, daily briefing, trucks, drivers, trips, unpaid invoices, driver performance, pending driver costs, open a page; prepare: log expense, create trip, assign truck/driver, change status, approve/reject a driver cost |
+| ✅ | Horrick AI for drivers: speak ("Nimefika Morogoro, gari linahitaji tairi") → location update + tyre problem, prepared for one-tap confirmation |
+| ✅ | **Daily briefing** on the Executive Overview: today's numbers, "Do these first" (driver problems, trips leaving without a truck or driver, delays, expired papers, overdue invoices, costs to approve), each with the reason; Listen button reads it aloud; with an API key, a 2–3 sentence Horrick AI summary written only from those facts (cached, so refreshing costs nothing) |
+| ✅ | **Alerts**: bell with unread count and `/notifications`; drivers' starts, deliveries, problems and costs alert the right roles |
+| ✅ | **Customer tracking links** (`/track/…`): route, status, dates and the driver's last checkpoint; no prices, no login; share by copy or WhatsApp from Trips |
+| ⬜ | Read receipts and delivery notes from photos with Horrick AI (needs the API key) |
+| ⬜ | Predictive insights (maintenance, fuel anomalies, cash-flow forecast): only once there is enough history, labelled as forecasts with their confidence and data |
+
+## Phase 4: Real-time connectivity
+
+- [x] In-app notifications
+- [ ] Maps and route planning (Mapbox or Google Maps, after checking Tanzania coverage and cost)
+- [ ] Live GPS: only from a real tracker or telematics feed; stale positions will be shown as stale
+- [ ] Weather on active routes
+- [ ] Email, SMS and WhatsApp alerts (need accounts, see below)
+
+## Phase 5: Horrick Global Intelligence
+
+- [ ] Logistics news from named publishers (centrally cached, source and date on every item, never invented), filters by region and topic, "why it matters" by Horrick AI
+- [ ] Global industry leaders (DHL, Maersk, DP World, …): verified profiles and their latest public news
+- [ ] Market data with source and update time (exchange rates first)
+- [ ] Learning centre with "Explain this to me"
+- [ ] Infrastructure map, opportunity radar
+
+## Phase 6: Commercial expansion
+
+- [x] First step of the customer portal: tracking links
+- [ ] Customer logins, subscription plans (Starter / Growth / Enterprise) with plan-based features and usage tracking, onboarding, full translation
+
+## Needs external setup (never shown as working until it really works)
+
+| What | Needed for | What to do |
+|---|---|---|
+| **Run migration 003** | Driver app, approvals, alerts, AI saving changes, tracking links, photos | Supabase → SQL Editor → paste `supabase/migrations/003_phase3_drivers_dispatch_alerts.sql` → Run. Safe while the app is live |
+| **Anthropic API key** | Horrick AI, briefing summary | Vercel → Settings → Environment Variables → `ANTHROPIC_API_KEY` (server only), then redeploy. Optional: `ANTHROPIC_MODEL`, `ANTHROPIC_FAST_MODEL` |
+| Live tracking | Truck positions | A GPS / telematics provider with an API |
+| Email alerts | Alerts by email | A sending service (e.g. Resend) and a verified domain |
+| SMS | Alerts by text | An SMS gateway (e.g. Africa's Talking, Beem) |
+| WhatsApp | Automatic WhatsApp messages | A WhatsApp Business API account (Meta). Until then, share buttons open WhatsApp with the message ready |
+| Mobile money / cards | Subscription and invoice payments | A payment provider (e.g. Selcom, Flutterwave) |
 
 ## How work is verified
 
-`npm run typecheck` · `npm run lint` · `npm test` (metrics & periods) · `npm run build` · rendered screenshots in light, dark and mobile before each phase is called done.
+`npm run typecheck` · `npm run lint` · `npm test` (metrics, periods, dispatch suggestions, briefing) · `npm run test:db` (runs every migration on an in-memory Postgres and checks security, money and driver rules) · `npm run build` · screenshots of new screens on phone and desktop before a phase is called done.

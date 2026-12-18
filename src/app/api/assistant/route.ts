@@ -1,6 +1,8 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
-import { runTool, TOOLS } from "@/lib/assistant/tools";
+import { anthropic, MODEL, NO_KEY_MESSAGE } from "@/lib/assistant/ai";
+import { findTool, toolsFor, type Session } from "@/lib/assistant/tools";
+import { needsMigration } from "@/lib/db-errors";
 import { LANGS } from "@/lib/i18n";
 import { todayIn } from "@/lib/period";
 import { getSession } from "@/lib/session";
@@ -9,20 +11,17 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 type Turn = { role: "user" | "assistant"; content: string };
+type Proposal = { id: string; summary: string };
 
 /**
- * The AI assistant: the person types or speaks a request, Claude decides which
- * app actions to run (tools.ts), and we answer in their language. The API key
- * only lives on the server (Vercel env var ANTHROPIC_API_KEY).
+ * Horrick AI. The person types or speaks; Claude picks app tools to read data
+ * or to PREPARE changes. Prepared changes are logged in ai_actions and returned
+ * as proposals; /api/assistant/confirm carries them out after the person taps
+ * Confirm (or says "yes").
  */
 export async function POST(req: Request) {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) {
-    return NextResponse.json(
-      { setup: true, reply: "The AI assistant isn't switched on yet: the owner needs to add an Anthropic API key (ANTHROPIC_API_KEY) in Vercel." },
-      { status: 503 },
-    );
-  }
+  const client = anthropic();
+  if (!client) return NextResponse.json({ setup: true, reply: NO_KEY_MESSAGE }, { status: 503 });
 
   const s = await getSession();
   const body = (await req.json().catch(() => null)) as { messages?: Turn[]; lang?: string } | null;
@@ -30,31 +29,21 @@ export async function POST(req: Request) {
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .slice(-12)
     .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
-  if (!history.length || history[history.length - 1].role !== "user") return NextResponse.json({ reply: "Say or type what you need." }, { status: 400 });
   while (history[0]?.role === "assistant") history.shift();
+  if (!history.length || history[history.length - 1].role !== "user") return NextResponse.json({ reply: "Say or type what you need." }, { status: 400 });
 
+  const lastUser = history[history.length - 1].content;
   const langName = LANGS.find((l) => l.code === body?.lang)?.name ?? "English";
-  const today = todayIn(s.company.time_zone ?? undefined);
+  const tools = toolsFor(s);
+  const system = systemPrompt(s, langName);
 
-  const system = `You are the assistant inside Horrick Logistics, a fleet and trucking management app. You work for ${s.fullName} at ${s.company.name} (role: ${s.role ?? "unknown"}). Today is ${today}. Money is in ${s.company.currency}.
-
-Do things for the user by calling tools: log fuel and expenses, create trips, change trip status, look up trucks, drivers and trips, answer money and performance questions, and open pages.
-Rules:
-- Act straight away when the request is clear. Ask one short question only when something essential is missing (e.g. the amount) or a plate/driver doesn't match.
-- Never invent numbers. Every figure comes from a tool; say which period it covers. If there's no data, say so.
-- Plates are written like "T 123 ABC"; match loosely.
-- Reply in the user's language (interface language: ${langName}; if they write or speak Swahili, answer in Swahili). Keep replies to one to three short sentences that sound natural read aloud. No markdown tables.
-- After a change, confirm exactly what was saved (e.g. trip reference, amount, truck).`;
-
-  const client = new Anthropic({ apiKey: key });
-  const model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
   const messages: Anthropic.MessageParam[] = history;
+  const proposals: Proposal[] = [];
   let navigate: string | undefined;
-  let changed = false;
 
   try {
     for (let step = 0; step < 8; step++) {
-      const res = await client.messages.create({ model, max_tokens: 1024, system, tools: TOOLS, messages });
+      const res = await client.messages.create({ model: MODEL, max_tokens: 1024, system, tools: tools.map((t) => t.def), messages });
       const calls = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
       const text = res.content
         .filter((b): b is Anthropic.TextBlock => b.type === "text")
@@ -63,28 +52,67 @@ Rules:
         .trim();
 
       if (res.stop_reason !== "tool_use" || !calls.length) {
-        return NextResponse.json({ reply: text || "Done.", navigate, changed });
+        return NextResponse.json({ reply: text || (proposals.length ? "Please confirm." : "Done."), navigate, proposals });
       }
 
       messages.push({ role: "assistant", content: res.content });
       const results: Anthropic.ToolResultBlockParam[] = [];
       for (const c of calls) {
-        let content: string;
-        try {
-          const out = await runTool(c.name, (c.input ?? {}) as Record<string, unknown>, s);
-          if (out.navigate) navigate = out.navigate;
-          if (out.changed) changed = true;
-          content = JSON.stringify(out.result);
-        } catch (e) {
-          content = JSON.stringify({ error: e instanceof Error ? e.message : "Tool failed" });
-        }
-        results.push({ type: "tool_result", tool_use_id: c.id, content });
+        results.push({ type: "tool_result", tool_use_id: c.id, content: JSON.stringify(await runCall(c, s, tools, lastUser, body?.lang, proposals, (u) => (navigate = u))) });
       }
       messages.push({ role: "user", content: results });
     }
-    return NextResponse.json({ reply: "That took too many steps. Try asking in a simpler way.", navigate, changed });
+    return NextResponse.json({ reply: "That took too many steps. Try asking in a simpler way.", navigate, proposals });
   } catch (e) {
-    console.error("assistant error", e);
-    return NextResponse.json({ reply: "The assistant couldn't reach the AI service just now. Please try again.", navigate, changed }, { status: 502 });
+    console.error("Horrick AI error", e);
+    return NextResponse.json({ reply: "Horrick AI couldn't reach the AI service just now. Please try again.", navigate, proposals }, { status: 502 });
   }
+}
+
+async function runCall(c: Anthropic.ToolUseBlock, s: Session, allowed: ReturnType<typeof toolsFor>, request: string, lang: string | undefined, proposals: Proposal[], go: (u: string) => void) {
+  const tool = findTool(c.name);
+  if (!tool || !allowed.includes(tool)) return { error: "This person can't use that." };
+  const input = (c.input ?? {}) as Record<string, unknown>;
+  try {
+    if (tool.kind === "read") {
+      const out = await tool.run(input, s);
+      if (out.navigate) go(out.navigate);
+      return out.result;
+    }
+    const prepared = await tool.prepare(input, s, lang);
+    if ("error" in prepared) return { error: prepared.error };
+    const { data, error } = await s.supabase
+      .from("ai_actions")
+      .insert({ request: request.slice(0, 1000), tool: tool.def.name, input: prepared.payload, summary: prepared.summary })
+      .select("id")
+      .single();
+    if (error) {
+      return { error: needsMigration(error) ? "Saving changes with Horrick AI needs the latest database update. Tell the person an owner must run it; you can still answer questions." : error.message };
+    }
+    proposals.push({ id: data.id, summary: prepared.summary });
+    return { status: "waiting_for_confirmation", summary: prepared.summary, note: "NOT saved yet. The person sees a Confirm button." };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Tool failed" };
+  }
+}
+
+function systemPrompt(s: Session, langName: string) {
+  const today = todayIn(s.company.time_zone ?? undefined);
+  const common = `Today is ${today}. Money is in ${s.company.currency}.
+Rules:
+- Reply in the person's language (interface: ${langName}). If they speak or write Kiswahili, reply in Kiswahili. Keep replies to one to three short sentences that sound natural read aloud. No markdown tables or headings.
+- Tools that change data only PREPARE the change. After preparing, say in one short sentence what you prepared and ask them to confirm. Never say it is saved.
+- If they ask for several changes, prepare each one.
+- Ask one short question only when something essential is missing or a name doesn't match.
+- Never invent numbers, names or records. Every figure comes from a tool; say which period it covers. If there's no data, say so.`;
+
+  if (s.isDriver) {
+    return `You are Horrick AI inside the Horrick Logistics driver app, helping ${s.fullName}, a truck driver for ${s.company.name}. Drivers often speak while on the road, in Kiswahili or English.
+Turn what they say into updates for the office: trip_update (start, arrived at destination, delivered, delayed, moving again, location on the way, message), report_problem (breakdown, tyre, accident, police, border, weather, fuel, medical, other) and submit_expense (fuel and other costs they paid). One sentence can need two tools, e.g. "I've reached Morogoro, the truck needs a tyre" = trip_update location Morogoro + report_problem tyre.
+For an accident or medical emergency, tell them to call emergency services first.
+You cannot see prices, revenue or company finances. ${common}`;
+  }
+  return `You are Horrick AI inside Horrick Logistics, a fleet and trucking management app. You work for ${s.fullName} at ${s.company.name} (role: ${s.role ?? "unknown"}).
+Help them run the business by reading their real data and preparing changes: log fuel and expenses, create trips, assign trucks and drivers, change trip status, approve driver costs, answer questions about money, trucks, drivers, routes and invoices, give today's briefing, and open pages.
+Plates look like "T 123 ABC"; match loosely. Revenue is booked trip prices, not cash received. ${common}`;
 }
