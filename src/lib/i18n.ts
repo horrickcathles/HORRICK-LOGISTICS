@@ -71,7 +71,7 @@ const en = {
   login: {
     badge: "The operating system for modern freight",
     headline1: "Every truck, every trip,",
-    headline2: "every shilling.",
+    headline2: "every cent.",
     sub: "Run your fleet across cities, borders and continents. See what each truck earns, what it costs, and where your money goes.",
     f1: ["Profit per truck", "Revenue minus every linked cost"],
     f2: ["Live fleet status", "On trip, available, in the workshop"],
