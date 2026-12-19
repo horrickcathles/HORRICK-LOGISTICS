@@ -8,6 +8,7 @@ import {
   CornerDownLeft,
   FileCheck2,
   Fuel,
+  Wallet,
   Gauge,
   Globe2,
   LineChart,
@@ -42,7 +43,7 @@ import type { Alerts } from "@/lib/queries/notifications";
 import { MODULE_GROUPS, MODULES, type AppModule } from "@/lib/modules";
 
 const ICONS: Record<string, LucideIcon> = {
-  Gauge, Globe2, Truck, Route, ClipboardList, MapPin, Users, Building2, LineChart, Fuel, Receipt, Wrench, FileCheck2, Sparkles, BarChart3, Bell, Plug, Settings,
+  Gauge, Globe2, Truck, Route, ClipboardList, MapPin, Users, Building2, LineChart, Fuel, Wallet, Receipt, Wrench, FileCheck2, Sparkles, BarChart3, Bell, Plug, Settings,
 };
 
 /* ───────────────────────────── Theme ───────────────────────────── */
