@@ -129,7 +129,7 @@ function Highway() {
           </div>
         )),
       )}
-      <p className="absolute right-4 bottom-2 text-[10px] tracking-[0.3em] text-white/25 uppercase">Dar es Salaam · Morogoro · Iringa · Mbeya · Tunduma</p>
+      <p className="absolute right-4 bottom-2 text-[10px] tracking-[0.3em] text-white/25 uppercase">Dar es Salaam · Dubai · Shanghai · Rotterdam · New York · São Paulo</p>
     </div>
   );
 }
@@ -209,7 +209,7 @@ export function Landing() {
 
           <div className="relative">
             <GlobeMap className="float mx-auto w-full max-w-[480px]" />
-            <p className="mt-1 text-center text-[11px] tracking-wide text-white/30">Major logistics hubs and corridors · illustration</p>
+            <p className="mt-1 text-center text-[11px] tracking-wide text-white/30">Global trade hubs and corridors · illustration</p>
           </div>
         </div>
 
