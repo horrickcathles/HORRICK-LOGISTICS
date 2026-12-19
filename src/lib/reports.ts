@@ -5,6 +5,7 @@ export const REPORTS = [
   { key: "payments", title: "Payments received", what: "Every payment in the period, with invoice, customer, amount and method.", group: "Money", page: "/invoices" },
   { key: "expenses", title: "Expenses", what: "Every expense in the period: category, amount, station, litres, odometer, truck and trip.", group: "Money", page: "/expenses" },
   { key: "trips", title: "Trips", what: "Every trip that started in the period: route, dates, distance, cargo, revenue, customer, truck and driver.", group: "Operations", page: "/trips" },
+  { key: "cargo", title: "Tanker checks", what: "Every tanker load: litres loaded and delivered, at 15 °C where known, shortage, beyond allowance, seals and result.", group: "Operations", page: "/cargo" },
   { key: "fuel", title: "Fuel log", what: "Every fill with km since the last fill, km per litre against the truck's usual, price per litre and any warning.", group: "Operations", page: "/fuel" },
   { key: "drivers", title: "Driver scorecards", what: "On time, fuel score, proof of delivery, road updates, incidents and licence for every driver.", group: "People", page: "/drivers/performance" },
   { key: "documents", title: "Compliance register", what: "Every paper for every truck, driver and the company, with expiry date and state. Always as of today.", group: "People", page: "/documents" },

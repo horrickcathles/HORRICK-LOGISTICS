@@ -96,6 +96,7 @@ const PAGES = {
   driver_performance: "/drivers/performance",
   documents: "/documents",
   reports: "/reports",
+  tanker_checks: "/cargo",
   invoices: "/invoices",
   maintenance: "/maintenance",
   notifications: "/notifications",

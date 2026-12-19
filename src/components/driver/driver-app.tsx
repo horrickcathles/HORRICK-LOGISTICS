@@ -7,6 +7,7 @@ import {
   CircleDot,
   Clock,
   CloudOff,
+  Droplets,
   Flag,
   Fuel,
   Languages,
@@ -24,7 +25,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { sendExpense, sendProblem, sendTripAction, type DriverResult, type ExpenseArgs, type ProblemArgs, type TripArgs } from "@/app/driver/actions";
+import { sendCargo, sendExpense, sendProblem, sendTripAction, type CargoArgs, type DriverResult, type ExpenseArgs, type ProblemArgs, type TripArgs } from "@/app/driver/actions";
 import { BrandGlyph } from "@/components/road-mark";
 import { number, relativeTime, shortDate } from "@/lib/format";
 import { fill, type DriverDict } from "@/lib/i18n-driver";
@@ -57,7 +58,8 @@ export type DEvent = { id: string; trip_id: string | null; kind: string; problem
 type Job =
   | { id: string; kind: "trip"; args: TripArgs; label: string; at: number }
   | { id: string; kind: "problem"; args: ProblemArgs; label: string; at: number }
-  | { id: string; kind: "expense"; args: ExpenseArgs; label: string; at: number };
+  | { id: string; kind: "expense"; args: ExpenseArgs; label: string; at: number }
+  | { id: string; kind: "cargo"; args: CargoArgs; label: string; at: number };
 
 const OUTBOX = "hl-driver-outbox-v1";
 const MOVING = ["in_transit", "delayed"];
@@ -78,6 +80,7 @@ function writeOutbox(jobs: Job[]) {
 function run(job: Job): Promise<DriverResult> {
   if (job.kind === "trip") return sendTripAction(job.args);
   if (job.kind === "problem") return sendProblem(job.args);
+  if (job.kind === "cargo") return sendCargo(job.args);
   return sendExpense(job.args);
 }
 
@@ -116,7 +119,7 @@ type Props = {
   signOut: () => Promise<void>;
 };
 
-type SheetKind = null | { type: "trip"; action: "start" | "arrive" | "deliver" | "resume" } | { type: "fuel" } | { type: "problem" } | { type: "update" };
+type SheetKind = null | { type: "trip"; action: "start" | "arrive" | "deliver" | "resume" } | { type: "fuel" } | { type: "problem" } | { type: "update" } | { type: "cargo" };
 
 export function DriverApp(props: Props) {
   const { t, trips, state } = props;
@@ -258,6 +261,7 @@ export function DriverApp(props: Props) {
               <Tile icon={<Fuel size={22} />} label={t.fuel} onClick={() => setSheet({ type: "fuel" })} />
               <Tile icon={<AlertTriangle size={22} />} label={t.problem} tone="warn" onClick={() => setSheet({ type: "problem" })} />
               <Tile icon={<Send size={22} />} label={t.update} disabled={!current || !MOVING.includes(current.status)} onClick={() => setSheet({ type: "update" })} />
+              <Tile icon={<Droplets size={22} />} label={t.tanker} disabled={!current || current.status === "delivered"} onClick={() => setSheet({ type: "cargo" })} />
               {props.phone ? (
                 <a href={`tel:${props.phone.replace(/[^\d+]/g, "")}`} className={tileClass()}>
                   <Phone size={22} />
@@ -673,6 +677,12 @@ function Sheets({
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
+            const tankerLitres = toNum(f.tankLitres ?? "");
+            const stage = sheet.action === "start" ? "loaded" : "delivered";
+            if (tankerLitres && (sheet.action === "start" || sheet.action === "deliver")) {
+              // Sent first, so the delivered reading lands while the trip is still on the road.
+              void submit({ id: id(), kind: "cargo", label: t.tanker, at: Date.now(), args: { tripId: trip.id, stage, litres: tankerLitres, clientId: crypto.randomUUID() } });
+            }
             void go((p) => ({
               id: id(),
               kind: "trip",
@@ -709,6 +719,11 @@ function Sheets({
           <FieldL label={t.odometer} hint={t.odometerHint}>
             <input className={inputCls} inputMode="numeric" value={f.odometer ?? ""} onChange={set("odometer")} />
           </FieldL>
+          {(sheet.action === "start" || sheet.action === "deliver") && (
+            <FieldL label={sheet.action === "start" ? t.cargoLitresLoaded : t.cargoLitresDelivered} hint={t.cargoHint}>
+              <input className={inputCls} inputMode="decimal" value={f.tankLitres ?? ""} onChange={set("tankLitres")} />
+            </FieldL>
+          )}
           <Big type="submit" disabled={busy}>{busy ? t.sending : title}</Big>
         </form>
       </Sheet>
@@ -831,6 +846,89 @@ function Sheets({
             <textarea className={`${inputCls} h-20 py-3`} value={f.note ?? ""} onChange={set("note")} />
           </FieldL>
           <Big type="submit" disabled={busy}>{busy ? t.sending : t.send}</Big>
+        </form>
+      </Sheet>
+    );
+  }
+
+  if (sheet.type === "cargo" && trip) {
+    const stage = (f.stage ?? (status && ["in_transit", "delayed"].includes(status) ? "delivered" : "loaded")) as "loaded" | "delivered";
+    const intact = f.intact ?? "";
+    return (
+      <Sheet title={t.tanker} onClose={close}>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const litres = toNum(f.litres ?? "");
+            if (!litres) return;
+            const temp = Number((f.temp ?? "").replace(",", "."));
+            void go((p) => ({
+              id: id(),
+              kind: "cargo",
+              label: t.tanker,
+              at: Date.now(),
+              args: {
+                tripId: trip.id,
+                stage,
+                litres,
+                temperature: (f.temp ?? "").trim() && Number.isFinite(temp) ? temp : undefined,
+                litres15: toNum(f.l15 ?? ""),
+                compartment: f.compartment,
+                seals: f.seals,
+                sealsIntact: intact === "yes" ? true : intact === "no" ? false : null,
+                document: f.doc,
+                photo: p,
+                clientId: crypto.randomUUID(),
+              },
+            }));
+          }}
+        >
+          <p className="rounded-xl bg-surface-2 px-3.5 py-2.5 text-sm font-medium text-fg">
+            {trip.reference} · {trip.origin} → {trip.destination}
+          </p>
+          <Choice
+            value={stage}
+            onChange={(v) => setF((x) => ({ ...x, stage: v }))}
+            options={[
+              { value: "loaded", label: t.cargoLoaded },
+              { value: "delivered", label: t.cargoDelivered },
+            ]}
+          />
+          <FieldL label={t.cargoLitres} hint={t.cargoHint}>
+            <input className={`${inputCls} text-xl font-semibold`} inputMode="decimal" required value={f.litres ?? ""} onChange={set("litres")} autoFocus />
+          </FieldL>
+          <div className="grid grid-cols-2 gap-3">
+            <FieldL label={t.cargoTemp}>
+              <input className={inputCls} inputMode="decimal" value={f.temp ?? ""} onChange={set("temp")} />
+            </FieldL>
+            <FieldL label={t.cargoCompartment}>
+              <input className={inputCls} value={f.compartment ?? ""} onChange={set("compartment")} />
+            </FieldL>
+          </div>
+          <FieldL label={t.cargo15}>
+            <input className={inputCls} inputMode="decimal" value={f.l15 ?? ""} onChange={set("l15")} />
+          </FieldL>
+          <FieldL label={t.cargoSealsIntact}>
+            <Choice
+              value={intact}
+              onChange={(v) => setF((x) => ({ ...x, intact: v }))}
+              options={[
+                { value: "yes", label: t.yes },
+                { value: "no", label: t.no },
+              ]}
+            />
+          </FieldL>
+          <div className="grid grid-cols-2 gap-3">
+            <FieldL label={t.cargoSeals}>
+              <input className={inputCls} value={f.seals ?? ""} onChange={set("seals")} />
+            </FieldL>
+            <FieldL label={t.cargoDoc}>
+              <input className={inputCls} value={f.doc ?? ""} onChange={set("doc")} />
+            </FieldL>
+          </div>
+          <PhotoPicker label={t.cargoPhoto} t={t} online={online} onChange={setPhoto} />
+          <Big type="submit" disabled={busy || !toNum(f.litres ?? "")}>{busy ? t.sending : t.send}</Big>
         </form>
       </Sheet>
     );

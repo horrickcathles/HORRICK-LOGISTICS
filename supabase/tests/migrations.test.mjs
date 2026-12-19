@@ -244,7 +244,7 @@ await throws(`select * from trips`, [], "the public role cannot read trips", "")
 await su();
 
 console.log("migration 004 (documents):");
-const M4 = readFileSync(R + "migrations/004_documents.sql", "utf8");
+const M4 = readFileSync(R + "migrations/004_documents_and_cargo.sql", "utf8");
 await db.exec(M4);
 await db.exec(`grant all on all tables in schema public to authenticated;`);
 await db.exec(M4);
@@ -265,6 +265,35 @@ ok((await db.query(`select * from documents`)).rows.length === 0, "another compa
 await as(J);
 ok((await db.query(`select * from documents`)).rows.length === 0, "drivers cannot read documents");
 await throws(`insert into documents (subject, kind) values ('company','contract')`, [], "drivers cannot add documents", "row-level security");
+await su();
+
+console.log("tanker cargo checks:");
+await as(A);
+await db.query(`insert into cargo_measurements (trip_id, stage, product, litres, document_no) values ($1,'loaded','diesel',30000,'LN-1')`, [tripJ.id]);
+await as(J);
+const cc = "cccccccc-0000-0000-0000-000000000001";
+ok((await db.query(`select driver_cargo_record($1,'delivered',29700,null,null,null,'S1,S2',true,'DN-9',null,'diesel',$2) r`, [tripJ.id, cc])).rows[0].r === "saved", "driver records litres delivered");
+ok((await db.query(`select driver_cargo_record($1,'delivered',29700,null,null,null,'S1,S2',true,'DN-9',null,'diesel',$2) r`, [tripJ.id, cc])).rows[0].r === "saved", "…an offline retry is saved once");
+await throws(`select driver_cargo_record($1,'loaded',30000)`, [tripAli], "a driver can't record litres on someone else's trip", "not assigned to you");
+await throws(`select driver_cargo_record($1,'loaded',30000)`, [tripJ.id], "litres loaded can't be added after delivery", "already been delivered");
+ok((await db.query(`select * from cargo_measurements`)).rows.length === 0, "drivers can't read the measurements table");
+ok((await db.query(`select * from driver_my_cargo()`)).rows.length === 2, "…but see what was recorded on their own trip");
+await throws(`insert into cargo_measurements (trip_id, stage, litres) values ($1,'delivered',1)`, [tripJ.id], "drivers can't write the table directly", "row-level security");
+await as(A);
+ok((await db.query(`select count(*)::int n from cargo_measurements where trip_id=$1`, [tripJ.id])).rows[0].n === 2, "the retry did not duplicate the reading");
+r = (await db.query(`select severity, body from notifications where kind='cargo_short'`)).rows;
+ok(r.length === 1 && r[0].severity === "warning" && r[0].body.includes("300 L short of 30,000 L loaded (1.00%)"), "a delivery 1% short (allowance 0.5%) alerts the office");
+await db.query(`update companies set cargo_loss_allowance = 0.02 where id=$1`, [compA]);
+await db.query(`insert into cargo_measurements (trip_id, stage, litres) values ($1,'delivered',1)`, [tripJ.id]);
+ok((await db.query(`select count(*)::int n from notifications where kind='cargo_short'`)).rows[0].n === 1, "within the company's own allowance there is no alert");
+await throws(`update companies set cargo_loss_allowance = 0.5 where id=$1`, [compA], "the allowance can't be set absurdly high", "check");
+await as(J);
+await db.query(`select driver_cargo_record($1,'delivered',100,null,null,null,'S3',false)`, [tripJ.id]);
+await as(A);
+ok((await db.query(`select count(*)::int n from notifications where kind='cargo_seals' and severity='critical'`)).rows[0].n === 1, "broken seals alert the office straight away");
+await as(B);
+ok((await db.query(`select * from cargo_measurements`)).rows.length === 0, "another company sees none of the measurements");
+await throws(`insert into cargo_measurements (company_id, trip_id, stage, litres) values ($1,$2,'loaded',5)`, [compA, tripJ.id], "another company can't add readings to this company's trip", "");
 await su();
 
 console.log(`\n${pass} passed, ${fail} failed`);

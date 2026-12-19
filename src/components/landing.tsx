@@ -133,6 +133,7 @@ const ROADMAP = [
       "Driver app, offline, English & Kiswahili",
       "Fuel, expenses and driver cost approvals",
       "Fuel intelligence: km per litre and fuel warnings",
+      "Tanker checks: litres loaded against litres delivered",
       "Money reports: profit & loss, cash flow, who owes you",
       "Driver scorecards and documents with expiry alerts",
       "Reports centre: download everything as spreadsheets",

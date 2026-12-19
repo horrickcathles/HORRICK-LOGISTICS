@@ -28,7 +28,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         <Card>
           <p className="font-medium text-fg">One database update needed</p>
           <p className="mt-1 text-sm text-muted">
-            Documents need migration 004. In Supabase, open SQL Editor → New query, paste the file <code className="rounded bg-surface-2 px-1">supabase/migrations/004_documents.sql</code> from GitHub, and press Run. It is safe while the app is live.
+            Documents need migration 004. In Supabase, open SQL Editor → New query, paste the file <code className="rounded bg-surface-2 px-1">supabase/migrations/004_documents_and_cargo.sql</code> from GitHub, and press Run. It is safe while the app is live.
           </p>
         </Card>
       </>

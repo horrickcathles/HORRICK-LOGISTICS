@@ -23,6 +23,7 @@ export const MODULES: AppModule[] = [
   { key: "fleet", label: "Fleet Management", group: "Operations", icon: "Truck", href: "/trucks", status: "live" },
   { key: "trips", label: "Trip Management", group: "Operations", icon: "Route", href: "/trips", status: "live" },
   { key: "dispatch", label: "Dispatch & Operations", group: "Operations", icon: "ClipboardList", href: "/dispatch", status: "live" },
+  { key: "cargo", label: "Tanker Checks", group: "Operations", icon: "Droplets", href: "/cargo", status: "live" },
   { key: "tracking", label: "Live Tracking", group: "Operations", icon: "MapPin", status: "needs_integration", note: "Needs a GPS / telematics data source" },
 
   { key: "drivers", label: "Drivers & Staff", group: "People & customers", icon: "Users", href: "/drivers", status: "live" },

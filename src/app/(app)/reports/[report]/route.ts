@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import { cargoSummary, type CMeasurement, type CTrip } from "@/lib/cargo";
 import { compliance, DOC_LABELS, type CDriver, type CTruck, type DocRow } from "@/lib/compliance";
 import { csvResponse, type Cell } from "@/lib/csv";
 import { scorecards } from "@/lib/drivers";
 import { fetchAll } from "@/lib/fetch-all";
 import { label } from "@/lib/format";
 import { fuelReport } from "@/lib/fuel";
-import { resolvePeriod, todayIn } from "@/lib/period";
+import { addDays, resolvePeriod, todayIn } from "@/lib/period";
 import { loadDriverData } from "@/lib/queries/drivers";
 import { loadFuelRecords } from "@/lib/queries/fuel";
 import { CSV_REPORTS, type ReportKey } from "@/lib/reports";
@@ -110,6 +111,27 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
         const r = reading.get(f.id);
         rows.push([f.date, f.truck_id ? plate.get(f.truck_id) : null, r2(f.litres), r2(f.odometer_km), r?.km ?? null, r ? r2(r.kmPerL) : null, r?.usual ? r2(r.usual) : null, r2(f.amount), f.litres ? r2(f.amount / f.litres) : null, f.vendor, f.trip_ref, f.driver, flagged.get(f.id) ?? null]);
       }
+      break;
+    }
+    case "cargo": {
+      const settings = await supabase.from("companies").select("cargo_loss_allowance, cargo_shortage_rate").eq("id", company.id).maybeSingle();
+      if (settings.error) return new NextResponse("Tanker checks need migration 004.", { status: 409 });
+      const allowance = Number(settings.data?.cargo_loss_allowance ?? 0.005);
+      const rate = settings.data?.cargo_shortage_rate != null ? Number(settings.data.cargo_shortage_rate) : null;
+      const [trips, ms, { data: drv }, { data: trk }] = await Promise.all([
+        fetchAll<CTrip>((a, b) => supabase.from("trips").select("id, reference, origin, destination, status, start_date, end_date, truck_id, driver_id").neq("status", "cancelled").gte("start_date", addDays(from, -60)).lte("start_date", to).order("id").range(a, b)),
+        fetchAll<CMeasurement>((a, b) =>
+          supabase.from("cargo_measurements").select("id, trip_id, stage, product, compartment, litres, temperature_c, litres_15c, seals, seals_intact, document_no, photo_path, source, recorded_at, voided_at").is("voided_at", null).order("id").range(a, b),
+        ),
+        supabase.from("drivers").select("id, full_name"),
+        supabase.from("trucks").select("id, plate_number"),
+      ]);
+      const dn = new Map((drv ?? []).map((d) => [d.id, d.full_name as string]));
+      const tp = new Map((trk ?? []).map((t) => [t.id, t.plate_number as string]));
+      const s = cargoSummary(trips, ms, { from, to, allowance, rate, drivers: dn, trucks: tp });
+      rows.push(["Trip", "Route", "Delivered", "Truck", "Driver", "Product", "Loaded L", "Delivered L", "Loaded L at 15 °C", "Delivered L at 15 °C", "Compared on", "Shortage L", "Shortage %", "Allowance L", "Beyond allowance L", `Possible charge (${cur})`, "Seals broken", "Result"]);
+      for (const c of s.checks)
+        rows.push([c.trip.reference, `${c.trip.origin} → ${c.trip.destination}`, c.trip.end_date, c.trip.truck_id ? tp.get(c.trip.truck_id) : null, c.trip.driver_id ? dn.get(c.trip.driver_id) : null, c.product, c.loaded, c.delivered, c.loaded15, c.delivered15, c.basis === "15c" ? "15 °C" : "Plain litres", c.pct != null ? c.shortage : null, pct(c.pct), c.allowed, c.excess, c.charge, c.sealsBroken ? "Yes" : "No", label(c.state)]);
       break;
     }
     case "drivers": {

@@ -84,3 +84,39 @@ export async function sendExpense(a: ExpenseArgs): Promise<DriverResult> {
   revalidatePath("/driver");
   return { ok: true, value: (data as string) ?? null };
 }
+
+export type CargoArgs = {
+  tripId: string;
+  stage: "loaded" | "delivered";
+  litres: number;
+  temperature?: number;
+  litres15?: number;
+  compartment?: string;
+  seals?: string;
+  sealsIntact?: boolean | null;
+  document?: string;
+  photo?: string;
+  product?: string;
+  clientId: string;
+};
+export async function sendCargo(a: CargoArgs): Promise<DriverResult> {
+  const { supabase } = await driver();
+  const temp = typeof a.temperature === "number" && Number.isFinite(a.temperature) ? a.temperature : null;
+  const { data, error } = await supabase.rpc("driver_cargo_record", {
+    p_trip: id(a.tripId),
+    p_stage: a.stage === "delivered" ? "delivered" : "loaded",
+    p_litres: num(a.litres),
+    p_temperature: temp,
+    p_litres_15c: num(a.litres15),
+    p_compartment: str(a.compartment, 40),
+    p_seals: str(a.seals, 200),
+    p_seals_intact: typeof a.sealsIntact === "boolean" ? a.sealsIntact : null,
+    p_document: str(a.document, 80),
+    p_photo: str(a.photo, 300),
+    p_product: str(a.product, 20),
+    p_client_id: id(a.clientId),
+  });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/driver");
+  return { ok: true, value: (data as string) ?? null };
+}
