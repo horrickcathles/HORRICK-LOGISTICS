@@ -73,4 +73,9 @@ describe("buildBriefing", () => {
     });
     expect(buildBriefing({ ...empty, fuel: { count: 0, high: 0, extraCost: 0, top: null } }).actions).toEqual([]);
   });
+
+  it("adds expiring permits and other documents, linking to the documents page", () => {
+    const b = buildBriefing({ ...empty, documents: [{ label: "Zambia transit permit", owner: "T 100 AAA", date: "2026-12-25" }] });
+    expect(b.actions[0]).toMatchObject({ text: "T 100 AAA: Zambia transit permit expires in 6 days", href: "/documents" });
+  });
 });

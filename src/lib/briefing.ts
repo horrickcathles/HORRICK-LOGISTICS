@@ -27,6 +27,8 @@ export type BriefingFacts = {
   pendingApprovals: { count: number; total: number };
   /** Fuel warnings from the last 7 days (Fuel Intelligence). */
   fuel?: { count: number; high: number; extraCost: number; top: string | null };
+  /** Permits, contracts and other dated documents (not the truck papers already in reminders). */
+  documents?: { label: string; owner: string; date: string }[];
 };
 
 export type BriefingItem = { tone: "neg" | "warn" | "info"; text: string; why: string; href: string; priority: number };
@@ -97,6 +99,17 @@ export function buildBriefing(f: BriefingFacts): Briefing {
       text: r.overdue ? `Renew or book: ${r.label}` : `${r.label} ${r.detail}${r.date ? ` ${when(f.today, r.date)}` : ""}`,
       why: r.date ? `${r.overdue ? "Since" : "Date"} ${shortish(r.date)}` : r.detail,
       href: "/trucks",
+    });
+  }
+
+  for (const d of (f.documents ?? []).slice(0, 3)) {
+    const expired = d.date < f.today;
+    items.push({
+      tone: expired ? "neg" : "warn",
+      priority: expired ? 74 : 57,
+      text: `${d.owner}: ${d.label} ${expired ? "has expired" : `expires ${when(f.today, d.date)}`}`,
+      why: `${expired ? "Since" : "Date"} ${shortish(d.date)}`,
+      href: "/documents",
     });
   }
 

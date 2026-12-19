@@ -133,6 +133,9 @@ const ROADMAP = [
       "Driver app, offline, English & Kiswahili",
       "Fuel, expenses and driver cost approvals",
       "Fuel intelligence: km per litre and fuel warnings",
+      "Money reports: profit & loss, cash flow, who owes you",
+      "Driver scorecards and documents with expiry alerts",
+      "Reports centre: download everything as spreadsheets",
       "Maintenance, invoices and payments",
       "Executive overview and daily briefing",
       "Horrick AI by text and voice",
@@ -144,11 +147,9 @@ const ROADMAP = [
     label: "Coming next",
     tone: "next",
     items: [
-      "Profit & loss and cash-flow statements",
-      "Driver performance page",
-      "Document uploads with expiry alerts",
-      "Reports centre: CSV, PDF and print",
       "Reading receipts and delivery notes from photos",
+      "SMS, WhatsApp and email alerts",
+      "Mobile money and card payments",
     ],
   },
   {
@@ -157,8 +158,6 @@ const ROADMAP = [
     items: [
       "Maps and route planning",
       "Live GPS from real trackers",
-      "SMS, WhatsApp and email alerts",
-      "Mobile money and card payments",
       "Customer portal and subscription plans",
       "Forecasts, once there's enough history",
     ],

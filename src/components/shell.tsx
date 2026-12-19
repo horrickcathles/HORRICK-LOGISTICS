@@ -9,6 +9,7 @@ import {
   FileCheck2,
   Fuel,
   Wallet,
+  Award,
   Gauge,
   Globe2,
   LineChart,
@@ -43,7 +44,7 @@ import type { Alerts } from "@/lib/queries/notifications";
 import { MODULE_GROUPS, MODULES, type AppModule } from "@/lib/modules";
 
 const ICONS: Record<string, LucideIcon> = {
-  Gauge, Globe2, Truck, Route, ClipboardList, MapPin, Users, Building2, LineChart, Fuel, Wallet, Receipt, Wrench, FileCheck2, Sparkles, BarChart3, Bell, Plug, Settings,
+  Gauge, Globe2, Truck, Route, ClipboardList, MapPin, Users, Building2, LineChart, Fuel, Wallet, Award, Receipt, Wrench, FileCheck2, Sparkles, BarChart3, Bell, Plug, Settings,
 };
 
 /* ───────────────────────────── Theme ───────────────────────────── */
@@ -141,7 +142,9 @@ function NavItem({ m, onNavigate, t }: { m: AppModule; onNavigate?: () => void; 
     );
   }
 
-  const active = path === m.href || path.startsWith(m.href + "/");
+  // The most specific match wins, so /drivers/performance doesn't also light up /drivers.
+  const matches = (href: string) => path === href || path.startsWith(href + "/");
+  const active = matches(m.href) && !MODULES.some((o) => o.href && o.href !== m.href && o.href.startsWith(m.href + "/") && matches(o.href));
   return (
     <li>
       <Link

@@ -243,5 +243,29 @@ ok((await db.query(`select * from public_trip_status('')`)).rows.length === 0, "
 await throws(`select * from trips`, [], "the public role cannot read trips", "");
 await su();
 
+console.log("migration 004 (documents):");
+const M4 = readFileSync(R + "migrations/004_documents.sql", "utf8");
+await db.exec(M4);
+await db.exec(`grant all on all tables in schema public to authenticated;`);
+await db.exec(M4);
+ok(true, "applies and re-runs without error");
+await as(A);
+await db.query(`update trucks set insurance_expiry='2026-06-30' where id=$1`, [tA]);
+await db.query(`insert into documents (subject, truck_id, kind, number, expires_on) values ('truck',$1,'insurance','POL-1','2027-06-30')`, [tA]);
+ok(String((await db.query(`select insurance_expiry::text d from trucks where id=$1`, [tA])).rows[0].d) === "2027-06-30", "a newer insurance moves the truck's insurance date forward");
+await db.query(`insert into documents (subject, truck_id, kind, expires_on) values ('truck',$1,'insurance','2025-01-01')`, [tA]);
+ok(String((await db.query(`select insurance_expiry::text d from trucks where id=$1`, [tA])).rows[0].d) === "2027-06-30", "an older document never moves the date back");
+await db.query(`insert into documents (subject, driver_id, kind, expires_on) values ('driver',$1,'driving_licence','2030-01-01')`, [dAli]);
+ok(String((await db.query(`select license_expiry::text d from drivers where id=$1`, [dAli])).rows[0].d) === "2030-01-01", "a driving licence document updates the driver's licence date");
+await throws(`insert into documents (subject, truck_id, kind) values ('truck',$1,'permit')`, [tB], "a document can't point at another company's truck", "does not belong");
+await throws(`insert into documents (subject, kind) values ('truck','permit')`, [], "a truck document needs a truck", "check");
+await throws(`insert into documents (subject, kind, issued_on, expires_on) values ('company','permit','2026-05-01','2026-01-01')`, [], "expiry can't be before issue", "check");
+await as(B);
+ok((await db.query(`select * from documents`)).rows.length === 0, "another company sees none of the documents");
+await as(J);
+ok((await db.query(`select * from documents`)).rows.length === 0, "drivers cannot read documents");
+await throws(`insert into documents (subject, kind) values ('company','contract')`, [], "drivers cannot add documents", "row-level security");
+await su();
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
