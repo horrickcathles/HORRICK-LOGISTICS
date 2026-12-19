@@ -308,3 +308,100 @@ details > summary::-webkit-details-marker {
 @media (prefers-reduced-motion: reduce) {
   .drive, .road-lines, .twinkle, .drift, .float, .route-flow, .pulse { animation: none; }
 }
+
+/* ── Landing page ─────────────────────────────────────────────── */
+.font-display {
+  font-family: "Sora Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.035em;
+}
+@keyframes marquee {
+  to { transform: translateX(-50%); }
+}
+.marquee {
+  animation: marquee 40s linear infinite;
+}
+.marquee:hover {
+  animation-play-state: paused;
+}
+/* Animated gradient border: wrap content in an element with p-[1px] */
+@property --angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes border-spin {
+  to { --angle: 360deg; }
+}
+.glow-border {
+  background: conic-gradient(from var(--angle), rgb(77 124 255 / 0.15), #4d7cff, #22d3ee, rgb(34 211 238 / 0.15) 40%, rgb(77 124 255 / 0.15) 70%, #2f5bff, rgb(77 124 255 / 0.15));
+  animation: border-spin 8s linear infinite;
+}
+@keyframes voice {
+  0%, 100% { height: 3px; }
+  50% { height: 12px; }
+}
+.voice-bar {
+  height: 3px;
+  animation: voice 0.9s ease-in-out infinite;
+}
+@keyframes grow-bar {
+  from { transform: scaleY(0); }
+}
+.grow-bar {
+  transform-origin: bottom;
+  animation: grow-bar 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes slide-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+.slide-in {
+  animation: slide-in 0.45s ease-out both;
+}
+@keyframes tab-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.tab-progress {
+  animation: tab-progress 5s linear both;
+}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+/* Pointer-following glow on cards */
+.spot {
+  position: relative;
+  isolation: isolate;
+}
+.spot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(260px circle at var(--x, -999px) var(--y, -999px), rgb(77 124 255 / 0.16), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.3s;
+  z-index: -1;
+  pointer-events: none;
+}
+.spot:hover::before { opacity: 1; }
+/* Light sweep across primary buttons */
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.btn-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.7s ease;
+}
+.btn-sheen:hover::after { transform: translateX(120%); }
+.landing-nav { transition: background-color 0.3s, border-color 0.3s; border-color: transparent; }
+[data-scrolled] .landing-nav { background-color: rgb(3 7 18 / 0.78); border-color: rgb(255 255 255 / 0.07); }
+@media (prefers-reduced-motion: reduce) {
+  .marquee, .glow-border, .voice-bar, .grow-bar, .slide-in, .tab-progress, .drive, .road-lines, .twinkle, .drift { animation: none; }
+}
+
+.mobile-cta { transform: translateY(110%); transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+[data-scrolled-far] .mobile-cta { transform: none; }
