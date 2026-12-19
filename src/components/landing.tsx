@@ -56,7 +56,7 @@ import "@fontsource-variable/sora";
  * Founder photo: put the image at /public/founder.jpg and set this to "/founder.jpg".
  * Until then the founder card shows initials.
  */
-const FOUNDER_PHOTO: string | null = null;
+const FOUNDER_PHOTO: string | null = "/founder.jpg";
 const FOUNDER_NAME = "Horrick Cathles";
 
 /* ───────────────────────── Content ───────────────────────── */
@@ -385,13 +385,13 @@ function Ticker() {
 
 function FounderPhoto() {
   return (
-    <div className="relative mx-auto size-56 shrink-0 sm:size-64">
+    <div className="relative mx-auto h-[300px] w-[225px] shrink-0 sm:h-[360px] sm:w-[270px]">
       <div className="absolute -inset-6 rounded-[2.5rem] bg-gradient-to-br from-[#4d7cff]/30 via-transparent to-[#22d3ee]/25 blur-2xl" aria-hidden />
       <div className="glow-border relative size-full rounded-[1.75rem] p-[2px]">
         <div className="size-full overflow-hidden rounded-[calc(1.75rem-2px)] bg-gradient-to-br from-[#0e1730] to-[#060b1a]">
           {FOUNDER_PHOTO ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={FOUNDER_PHOTO} alt={`${FOUNDER_NAME}, founder of Horrick Logistics`} className="size-full object-cover" />
+            <img src={FOUNDER_PHOTO} alt={`${FOUNDER_NAME}, founder of Horrick Logistics`} className="size-full object-cover object-[50%_40%] transition duration-700 hover:scale-[1.03]" />
           ) : (
             <div className="grid size-full place-items-center bg-[radial-gradient(circle_at_30%_20%,rgba(77,124,255,0.35),transparent_60%)]">
               <span className="font-display text-6xl font-semibold text-white/90">HC</span>
