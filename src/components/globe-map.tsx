@@ -1,3 +1,7 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
 /**
  * Decorative globe for the sign-in page: an orthographic projection with a
  * latitude/longitude grid and glowing great-circle routes between major
@@ -7,13 +11,17 @@
 
 const R = 150;
 const C = 170; // centre of the 340×340 viewBox
-const LON0 = 38; // view centred over East Africa / the Indian Ocean
+const LON0 = 38; // view starts centred over East Africa / the Indian Ocean
 const LAT0 = 12;
+const SPEED = 7; // degrees of rotation per second
 const rad = (d: number) => (d * Math.PI) / 180;
+
+/** Current centre longitude while rendering (set once per frame). */
+let lonC = LON0;
 
 /** Orthographic projection. Returns null when the point is on the far side. */
 function project(lon: number, lat: number): [number, number] | null {
-  const l = rad(lon - LON0);
+  const l = rad(lon - lonC);
   const p = rad(lat);
   const p0 = rad(LAT0);
   const cosc = Math.sin(p0) * Math.sin(p) + Math.cos(p0) * Math.cos(p) * Math.cos(l);
@@ -68,6 +76,12 @@ const HUBS: Record<string, { at: [number, number]; name: string; dx?: number; dy
   lagos: { at: [3.38, 6.52], name: "Lagos", dx: -8, anchor: "end" },
   joburg: { at: [28.05, -26.2], name: "Johannesburg", dx: -8, anchor: "end" },
   cairo: { at: [31.24, 30.04], name: "Cairo", dx: -8, anchor: "end" },
+  shanghai: { at: [121.47, 31.23], name: "Shanghai", dx: -8, dy: 6, anchor: "end" },
+  tokyo: { at: [139.69, 35.68], name: "Tokyo", dx: 8, dy: -7 },
+  sydney: { at: [151.21, -33.87], name: "Sydney", dx: 8 },
+  newyork: { at: [-74.0, 40.71], name: "New York", dx: 8 },
+  losangeles: { at: [-118.24, 34.05], name: "Los Angeles", dx: 8 },
+  saopaulo: { at: [-46.63, -23.55], name: "São Paulo", dx: 8 },
 };
 
 const ROUTES: [string, string, boolean][] = [
@@ -81,16 +95,53 @@ const ROUTES: [string, string, boolean][] = [
   ["cairo", "london", false],
   ["lagos", "rotterdam", false],
   ["joburg", "lagos", false],
+  ["singapore", "shanghai", true],
+  ["shanghai", "tokyo", false],
+  ["singapore", "sydney", false],
+  ["tokyo", "losangeles", true],
+  ["losangeles", "newyork", false],
+  ["newyork", "rotterdam", true],
+  ["newyork", "saopaulo", false],
+  ["saopaulo", "lagos", true],
+  ["joburg", "saopaulo", false],
 ];
 
-export function GlobeMap({ className = "" }: { className?: string }) {
+/** How far a point is from the edge of the visible side: 1 = facing us, 0 = on the rim. */
+function facing(lon: number, lat: number) {
+  const p = rad(lat);
+  const p0 = rad(LAT0);
+  return Math.sin(p0) * Math.sin(p) + Math.cos(p0) * Math.cos(p) * Math.cos(rad(lon - lonC));
+}
+
+/** Slowly spins the globe; still for people who ask their device for reduced motion. */
+function useSpin(enabled: boolean) {
+  const [lon, setLon] = useState(LON0);
+  useEffect(() => {
+    if (!enabled || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    let last = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      if (now - last < 33) return; // ~30 fps is smooth enough and kind to phones
+      last = now;
+      setLon(LON0 - (((now - start) / 1000) * SPEED) % 360);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [enabled]);
+  return lon;
+}
+
+export function GlobeMap({ className = "", spin = true }: { className?: string; spin?: boolean }) {
+  lonC = useSpin(spin);
   const meridians = Array.from({ length: 18 }, (_, i) => i * 20 - 180).map((lon) =>
     pathFrom(Array.from({ length: 61 }, (_, k) => project(lon, -90 + k * 3))),
   );
   const parallels = [-60, -40, -20, 0, 20, 40, 60].map((lat) => pathFrom(Array.from({ length: 121 }, (_, k) => project(-180 + k * 3, lat))));
 
   return (
-    <svg viewBox="0 0 340 340" className={className} role="img" aria-label="Globe with shipping and trucking routes between Dar es Salaam, Nairobi, Dubai, Mumbai, Singapore, Rotterdam, London, Lagos, Johannesburg and Cairo">
+    <svg viewBox="0 0 340 340" className={className} role="img" aria-label="Spinning globe with trade routes connecting Dar es Salaam to hubs on every continent">
       <defs>
         <radialGradient id="gm-sphere" cx="38%" cy="32%" r="75%">
           <stop offset="0" stopColor="#1c3266" />
@@ -153,8 +204,9 @@ export function GlobeMap({ className = "" }: { className?: string }) {
         const p = project(...h.at);
         if (!p) return null;
         const home = k === "dar";
+        const fade = Math.min(1, facing(...h.at) / 0.25);
         return (
-          <g key={k}>
+          <g key={k} opacity={fade}>
             {home && <circle cx={p[0]} cy={p[1]} r={4} fill="none" stroke="#22d3ee" strokeWidth={1.5} className="pulse" />}
             <circle cx={p[0]} cy={p[1]} r={home ? 4 : 2.6} fill={home ? "#22d3ee" : "#0b1428"} stroke={home ? "#fff" : "#94b0ff"} strokeWidth={home ? 1.4 : 1} />
             <text x={p[0] + (h.dx ?? 8)} y={p[1] + 3 + (h.dy ?? 0)} textAnchor={h.anchor ?? "start"} className="fill-white/70 text-[8.5px] font-medium tracking-wide">

@@ -273,3 +273,38 @@ details > summary::-webkit-details-marker {
     transition: none !important;
   }
 }
+
+/* Landing page: trucks driving along a highway band */
+@keyframes drive {
+  from { transform: translateX(-12vw); }
+  to { transform: translateX(112vw); }
+}
+.drive {
+  animation: drive linear infinite;
+}
+@keyframes road-lines {
+  to { background-position: -80px 0; }
+}
+.road-lines {
+  background-image: linear-gradient(90deg, rgb(148 176 255 / 0.35) 0 40px, transparent 40px 80px);
+  background-size: 80px 2px;
+  background-repeat: repeat-x;
+  animation: road-lines 0.9s linear infinite;
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 0.15; }
+  50% { opacity: 0.9; }
+}
+.twinkle {
+  animation: twinkle 3s ease-in-out infinite;
+}
+@keyframes drift {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(30px, -20px); }
+}
+.drift {
+  animation: drift 14s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drive, .road-lines, .twinkle, .drift, .float, .route-flow, .pulse { animation: none; }
+}
