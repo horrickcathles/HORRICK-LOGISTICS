@@ -4,9 +4,27 @@ import { label, money, number, shortDate } from "@/lib/format";
 import { fetchAll } from "@/lib/fetch-all";
 import { moneyFor, type ExpenseRow } from "@/lib/metrics";
 import { monthStart, todayIn } from "@/lib/period";
+import { hasPhase3 } from "@/lib/phase";
 import { getSession } from "@/lib/session";
 import { EXPENSE_CATEGORIES, type Expense } from "@/lib/types";
-import { addExpense, deleteExpense } from "./actions";
+import { addExpense, deleteExpense, reviewSubmission } from "./actions";
+
+type Submission = {
+  id: string;
+  category: string;
+  amount: number;
+  litres: number | null;
+  odometer_km: number | null;
+  vendor: string | null;
+  note: string | null;
+  spent_on: string;
+  receipt_path: string | null;
+  created_at: string;
+  driver: { full_name: string } | null;
+  trip: { reference: string | null; origin: string; destination: string } | null;
+  truck: { plate_number: string } | null;
+};
+const one = <T,>(v: T | T[] | null): T | null => (Array.isArray(v) ? (v[0] ?? null) : v);
 
 export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ error?: string; message?: string; add?: string }> }) {
   const { error, message, add } = await searchParams;
@@ -29,7 +47,21 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
     fetchAll<ExpenseRow>((a, b) => supabase.from("expenses").select("truck_id, trip_id, category, amount, expense_date").gte("expense_date", monthStartIso).lte("expense_date", today).order("id").range(a, b)),
   ]);
 
-  const list = (expenses ?? []) as Expense[];
+  const list = (expenses ?? []) as (Expense & { receipt_path?: string | null })[];
+
+  // Costs drivers sent from the road, waiting for approval (needs migration 003).
+  const phase3 = await hasPhase3(supabase);
+  const { data: subRows } = phase3
+    ? await supabase
+        .from("expense_submissions")
+        .select("id, category, amount, litres, odometer_km, vendor, note, spent_on, receipt_path, created_at, driver:drivers(full_name), trip:trips(reference, origin, destination), truck:trucks(plate_number)")
+        .eq("status", "pending")
+        .order("created_at")
+    : { data: [] };
+  const pending = (subRows ?? []).map((r) => ({ ...r, driver: one(r.driver), trip: one(r.trip), truck: one(r.truck) })) as Submission[];
+  const photoPaths = [...pending.map((p) => p.receipt_path), ...list.map((e) => e.receipt_path)].filter((x): x is string => !!x);
+  const { data: signed } = photoPaths.length ? await supabase.storage.from("field-photos").createSignedUrls(photoPaths, 3600) : { data: [] };
+  const photoUrl = new Map((signed ?? []).filter((x) => x.signedUrl && x.path).map((x) => [x.path as string, x.signedUrl as string]));
   const plate = new Map((trucks ?? []).map((t) => [t.id, t.plate_number]));
   const tripName = new Map((trips ?? []).map((t) => [t.id, `${t.origin} to ${t.destination}`]));
 
@@ -47,6 +79,53 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader title="Fuel & Expenses" description="Log fuel, tolls, repairs and other costs. Link them to a truck or trip to see real profit." />
       <Notice error={error} message={message} />
+
+      {editable && pending.length > 0 && (
+        <section id="approvals" className="mb-6 scroll-mt-6 rounded-xl border border-accent/30 bg-surface p-5 shadow-card">
+          <div className="mb-4 flex items-baseline justify-between gap-3">
+            <h2 className="text-sm font-semibold">Waiting for your approval ({pending.length})</h2>
+            <p className="text-xs text-muted">Sent by drivers from the road. They count in your books only once approved.</p>
+          </div>
+          <ul className="divide-y divide-line">
+            {pending.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-4 py-3 first:pt-0 last:pb-0">
+                {p.receipt_path && photoUrl.get(p.receipt_path) ? (
+                  <a href={photoUrl.get(p.receipt_path)} target="_blank" rel="noreferrer" title="Open receipt photo">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={photoUrl.get(p.receipt_path)} alt="Receipt" className="size-14 rounded-lg border border-line object-cover" />
+                  </a>
+                ) : (
+                  <span className="grid size-14 place-items-center rounded-lg border border-dashed border-line text-[10px] text-muted">No photo</span>
+                )}
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="font-semibold">
+                    {label(p.category)} · {money(p.amount, company.currency)}
+                    {p.litres ? <span className="font-normal text-muted"> · {number(p.litres, 1)} L</span> : null}
+                  </p>
+                  <p className="text-muted">
+                    {[p.driver?.full_name, p.truck?.plate_number, p.trip ? `${p.trip.reference ?? ""} ${p.trip.origin} → ${p.trip.destination}` : null, p.vendor, p.odometer_km ? `${number(p.odometer_km)} km` : null, shortDate(p.spent_on)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  {p.note && <p className="text-xs text-fg-2">“{p.note}”</p>}
+                </div>
+                <div className="flex gap-2">
+                  <form action={reviewSubmission}>
+                    <input type="hidden" name="id" value={p.id} />
+                    <input type="hidden" name="decision" value="approve" />
+                    <button className="brand-gradient rounded-lg px-3.5 py-2 text-sm font-medium text-white shadow-glow">Approve</button>
+                  </form>
+                  <form action={reviewSubmission}>
+                    <input type="hidden" name="id" value={p.id} />
+                    <input type="hidden" name="decision" value="reject" />
+                    <button className="rounded-lg border border-line-strong px-3.5 py-2 text-sm text-fg-2 hover:bg-surface-2">Reject</button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {monthTotal > 0 && (
         <section className="mb-6 rounded-xl border border-line bg-surface p-5 shadow-card">
@@ -123,7 +202,14 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
               <Td className="font-semibold whitespace-nowrap">{money(e.amount, company.currency)}</Td>
               <Td>{(e.truck_id && plate.get(e.truck_id)) || "—"}</Td>
               <Td>{(e.trip_id && tripName.get(e.trip_id)) || "—"}</Td>
-              <Td className="max-w-56 text-muted">{[e.vendor, e.notes].filter(Boolean).join(" · ")}</Td>
+              <Td className="max-w-56 text-muted">
+                {[e.vendor, e.notes].filter(Boolean).join(" · ")}
+                {e.receipt_path && photoUrl.get(e.receipt_path) && (
+                  <a href={photoUrl.get(e.receipt_path)} target="_blank" rel="noreferrer" className="ml-1 text-xs font-medium text-accent-fg">
+                    Receipt
+                  </a>
+                )}
+              </Td>
               <Td>
                 {editable && <DeleteButton action={deleteExpense} id={e.id} what="expense" />}
               </Td>

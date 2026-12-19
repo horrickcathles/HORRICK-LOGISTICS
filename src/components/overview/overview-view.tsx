@@ -18,6 +18,8 @@ type Props = {
   truck: string | null;
   today: string;
   t: Dict;
+  /** Shown right under the greeting (the daily briefing). */
+  top?: ReactNode;
 };
 
 /* ───────────────────────────── Building blocks ───────────────────────────── */
@@ -132,7 +134,7 @@ function Controls({ period, truck, trucks }: { period: Period; truck: string | n
 
 /* ───────────────────────────── The page ───────────────────────────── */
 
-export function OverviewView({ data, period, currency, company, firstName, truck, today, t }: Props) {
+export function OverviewView({ data, period, currency, company, firstName, truck, today, t, top }: Props) {
   const tx = t.overview;
   const o = data.overview;
   const c = o.current;
@@ -164,6 +166,7 @@ export function OverviewView({ data, period, currency, company, firstName, truck
         }
         description={tx.intro}
       />
+      {top}
       <Controls period={period} truck={truck} trucks={data.trucks} />
 
       {!data.hasAnyData && (

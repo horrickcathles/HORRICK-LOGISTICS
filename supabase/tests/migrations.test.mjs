@@ -15,6 +15,7 @@ await db.exec(`
   create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
   create role authenticated nologin;
+  create role anon nologin;
 `);
 await db.exec(readFileSync(R + "schema.sql", "utf8"));
 
@@ -119,6 +120,128 @@ ok(r.rows.some(x => x.table_name === "maintenance_records" && x.action === "dele
 ok(r.rows.some(x => x.table_name === "profiles" && x.action === "update"), "role changes are logged");
 await as(F);
 ok((await db.query(`select * from audit_log`)).rows.length === 0, "finance user cannot read the audit log");
+
+
+// ════════════════════════ Migration 003: driver app, approvals, alerts, AI log, tracking ════════════════════════
+await su();
+console.log("migration 003:");
+const M3 = readFileSync(R + "migrations/003_phase3_drivers_dispatch_alerts.sql", "utf8");
+await db.exec(M3);
+ok(true, "applies on phase-2 data");
+// Supabase grants new tables to the app roles when they're created; the re-run then applies the migration's own revokes.
+await db.exec(`grant all on all tables in schema public to authenticated; grant execute on all functions in schema public to authenticated; grant usage on schema public to anon;`);
+await db.exec(M3);
+ok(true, "re-runs without error");
+ok((await db.query(`select count(*)::int n from trips where tracking_token is null or length(tracking_token) < 32`)).rows[0].n === 0, "every existing trip got a tracking token");
+ok((await db.query(`select private.company_today($1) d`, [compA])).rows[0].d instanceof Date, "company_today works in the company's time zone");
+
+// Owner A sets up two drivers (one with the email the driver will sign up with) and trips for them
+await as(A);
+const dJuma = (await db.query(`insert into drivers (full_name, email, phone) values ('Juma','Juma@A.tz','+255700000001') returning id`)).rows[0].id;
+const dAli = (await db.query(`insert into drivers (full_name) values ('Ali') returning id`)).rows[0].id;
+const cust3 = (await db.query(`select id from customers limit 1`)).rows[0].id;
+const tripJ = (await db.query(`insert into trips (truck_id, driver_id, customer_id, origin, destination, revenue, status, start_date, driver_instructions) values ($1,$2,$3,'Dar es Salaam','Mwanza',9000000,'assigned',current_date,'Call Mr Said at the gate') returning id, tracking_token`, [tA, dJuma, cust3])).rows[0];
+const tripAli = (await db.query(`insert into trips (truck_id, driver_id, origin, destination, revenue, status) values ($1,$2,'Dar es Salaam','Arusha',7000000,'assigned') returning id`, [tA, dAli])).rows[0].id;
+await db.query(`insert into invitations (email, role) values ('juma@a.tz','driver')`);
+
+await su();
+const J = "66666666-6666-6666-6666-666666666666", J2 = "77777777-7777-7777-7777-777777777777";
+await db.query(`insert into auth.users (id,email,raw_user_meta_data) values ($1,'juma@a.tz','{"full_name":"Juma"}')`, [J]);
+ok((await db.query(`select user_id from drivers where id=$1`, [dJuma])).rows[0].user_id === J, "driver who signs up with the invited email is linked to their driver record");
+
+console.log("driver privacy:");
+await as(J);
+ok((await db.query(`select my_driver_id() id`)).rows[0].id === dJuma, "my_driver_id() finds the driver");
+for (const t of ["trips", "expenses", "customers", "invoices", "invoice_items", "payments", "trucks", "maintenance_records", "invoice_summary", "trip_events", "expense_submissions"]) {
+  ok((await db.query(`select * from ${t}`)).rows.length === 0, `driver cannot read ${t}`);
+}
+r = await db.query(`select id from drivers`);
+ok(r.rows.length === 1 && r.rows[0].id === dJuma, "driver sees only their own driver record");
+ok((await db.query(`select id from profiles`)).rows.length === 1, "driver sees only their own profile");
+r = await db.query(`select * from driver_trips()`);
+ok(r.rows.length === 1 && r.rows[0].id === tripJ.id, "driver_trips() returns only their own trip");
+ok(!("revenue" in r.rows[0]) && r.rows[0].instructions === "Call Mr Said at the gate" && r.rows[0].plate_number === "T 100 AAA", "…with instructions and plate, without the price");
+await throws(`select driver_trip_action($1,'start')`, [tripAli], "driver cannot act on someone else's trip", "not assigned to you");
+ok((await db.query(`update trips set status='delivered' where id=$1 returning id`, [tripJ.id])).rows.length === 0, "driver cannot update trips directly (0 rows changed)");
+
+console.log("driver actions:");
+const c1 = "aaaaaaaa-0000-0000-0000-000000000001";
+ok((await db.query(`select driver_trip_action($1,'start',null,null,120500,null,$2) s`, [tripJ.id, c1])).rows[0].s === "in_transit", "start → in transit");
+ok((await db.query(`select driver_trip_action($1,'start',null,null,120500,null,$2) s`, [tripJ.id, c1])).rows[0].s === "in_transit", "same offline retry is accepted once (no error, no duplicate)");
+await throws(`select driver_trip_action($1,'start')`, [tripJ.id], "a trip can't be started twice", "already started");
+await throws(`select driver_trip_action($1,'deliver',null,null,null,'other-company/x/y.jpg')`, [tripJ.id], "photo from outside the driver's folder is refused", "does not belong");
+await db.query(`select driver_trip_action($1,'location','Waiting at weighbridge','Morogoro')`, [tripJ.id]);
+await db.query(`select driver_report_problem($1,'tyre','Rear tyre needs replacement','Morogoro')`, [tripJ.id]);
+await throws(`select driver_report_problem($1,'aliens','x')`, [tripJ.id], "unknown problem type is refused", "Unknown problem");
+const sub1 = (await db.query(`select driver_submit_expense($1,'fuel',450000,150,120900,'Puma Morogoro','Full tank',$2::text,$3) id`, [tripJ.id, `${compA}/${J}/receipt1.jpg`, "aaaaaaaa-0000-0000-0000-000000000002"])).rows[0].id;
+ok(!!sub1, "driver submits fuel with a receipt photo");
+ok((await db.query(`select driver_submit_expense($1,'fuel',450000,150,null,null,null,null,$2) id`, [tripJ.id, "aaaaaaaa-0000-0000-0000-000000000002"])).rows[0].id === sub1, "resending the same offline submission returns the same record");
+const sub2 = (await db.query(`select driver_submit_expense(null,'parking',5000) id`)).rows[0].id;
+await throws(`select driver_submit_expense(null,'fuel',0)`, [], "zero amount is refused", "amount");
+ok((await db.query(`select driver_trip_action($1,'deliver','Received by Said',null,121300,$2::text) s`, [tripJ.id, `${compA}/${J}/pod1.jpg`])).rows[0].s === "delivered", "deliver with photo → completed");
+r = (await db.query(`select * from driver_my_submissions()`)).rows;
+ok(r.length === 2 && r.every((x) => x.status === "pending"), "driver sees their own submissions as pending");
+ok((await db.query(`select * from driver_my_events()`)).rows.length === 4, "driver sees their own updates");
+await throws(`select review_expense_submission($1,true)`, [sub1], "driver cannot approve their own expense", "can't approve");
+await throws(`select private.add_notification($1,'x','info','spam',null,null,null)`, [compA], "the notification helper can't be called from the app", "");
+
+await su();
+r = (await db.query(`select status, end_date, actual_departure, pod_received from trips where id=$1`, [tripJ.id])).rows[0];
+ok(r.status === "delivered" && r.end_date && r.actual_departure && r.pod_received === true, "trip now delivered with dates and proof of delivery");
+ok(Number((await db.query(`select odometer_km from trucks where id=$1`, [tA])).rows[0].odometer_km) === 121300, "truck odometer follows the driver's readings");
+ok((await db.query(`select count(*)::int n from expenses where amount = 450000`)).rows[0].n === 0, "submitted fuel does not count until approved");
+
+console.log("approvals & alerts:");
+await as(F);
+r = (await db.query(`select title, kind from notifications order by created_at`)).rows;
+ok(r.length === 2 && r.every((x) => x.kind === "expense_submitted"), "finance sees only expense submissions (" + r.length + ")");
+const exp1 = (await db.query(`select review_expense_submission($1,true,'OK') id`, [sub1])).rows[0].id;
+e = (await db.query(`select amount::numeric, litres::numeric, category, trip_id, truck_id, receipt_path, notes from expenses where id=$1`, [exp1])).rows[0];
+ok(Number(e.amount) === 450000 && e.trip_id === tripJ.id && e.truck_id === tA && e.receipt_path && e.notes.includes("Juma"), "approval creates one real expense on the right trip and truck, with the receipt");
+await throws(`select review_expense_submission($1,true)`, [sub1], "it can't be approved twice", "already approved");
+ok((await db.query(`select review_expense_submission($1,false,'No receipt') id`, [sub2])).rows[0].id === null, "rejecting creates no expense");
+await as(A);
+r = (await db.query(`select kind, severity from notifications`)).rows;
+ok(r.some((x) => x.kind === "trip_started") && r.some((x) => x.kind === "problem_tyre" && x.severity === "warning") && r.some((x) => x.kind === "expense_submitted"), "owner sees trip, problem and expense alerts");
+const nid = (await db.query(`select id from notifications limit 1`)).rows[0].id;
+await db.query(`insert into notification_reads (notification_id) values ($1)`, [nid]);
+ok((await db.query(`select count(*)::int n from notification_reads`)).rows[0].n === 1, "a user can mark an alert as read");
+ok((await db.query(`select count(*)::int n from trip_events where trip_id=$1`, [tripJ.id])).rows[0].n === 4, "owner sees the trip's timeline");
+const probId = (await db.query(`select id from trip_events where kind='problem'`)).rows[0].id;
+await db.query(`select resolve_trip_event($1)`, [probId]);
+ok((await db.query(`select resolved_at from trip_events where id=$1`, [probId])).rows[0].resolved_at !== null, "manager can mark a problem resolved");
+await as(J);
+ok((await db.query(`select * from notifications`)).rows.length === 0, "drivers don't receive the company's alerts");
+await as(B);
+ok((await db.query(`select * from notifications`)).rows.length === 0 && (await db.query(`select * from trip_events`)).rows.length === 0, "company B sees none of A's alerts or events");
+
+console.log("driver linked after sign-up:");
+await su();
+await db.query(`insert into invitations (company_id, email, role) values ($1,'neema@a.tz','driver')`, [compA]);
+await db.query(`insert into auth.users (id,email,raw_user_meta_data) values ($1,'neema@a.tz','{}')`, [J2]);
+await as(A);
+const dNeema = (await db.query(`insert into drivers (full_name, email) values ('Neema','neema@a.tz') returning id, user_id`)).rows[0];
+ok(dNeema.user_id === J2, "a driver record added after the login exists is linked straight away");
+
+console.log("Horrick AI action log:");
+await as(O);
+const act = (await db.query(`insert into ai_actions (request, tool, input, summary) values ('log fuel','log_expense','{"amount":1}','Log fuel') returning id`)).rows[0].id;
+await throws(`insert into ai_actions (tool, status) values ('x','done')`, [], "an action can't be logged as already done", "row-level security");
+await throws(`update ai_actions set input='{"amount":999999}' where id=$1`, [act], "a proposed change can't be edited before confirming", "permission denied");
+ok((await db.query(`update ai_actions set status='cancelled' where id=$1 returning status`, [act])).rows[0].status === "cancelled", "…but it can be confirmed or cancelled");
+await as(F);
+ok((await db.query(`select * from ai_actions`)).rows.length === 0, "other members can't see someone's AI actions");
+await as(A);
+ok((await db.query(`select * from ai_actions where id=$1`, [act])).rows.length === 1, "owner can review AI actions");
+
+console.log("customer tracking link:");
+await db.exec(`reset role; select set_config('app.uid','',false); set role anon;`);
+r = (await db.query(`select * from public_trip_status($1)`, [tripJ.tracking_token])).rows;
+ok(r.length === 1 && r[0].status === "delivered" && r[0].destination === "Mwanza" && !("revenue" in r[0]) && r[0].last_kind === "delivered", "anyone with the link sees status and route, not money");
+ok((await db.query(`select * from public_trip_status('not-a-real-token-at-all-123')`)).rows.length === 0, "a wrong token shows nothing");
+ok((await db.query(`select * from public_trip_status('')`)).rows.length === 0, "an empty token shows nothing");
+await throws(`select * from trips`, [], "the public role cannot read trips", "");
+await su();
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

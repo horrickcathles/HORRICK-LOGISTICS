@@ -1,4 +1,5 @@
 import { DeleteButton } from "@/components/delete-button";
+import { ShareLink } from "@/components/share-link";
 import { StatusSelect } from "@/components/status-select";
 import { AddPanel, FilterTabs, StatusPill, EmptyState, Field, FormGrid, Input, Notice, PageHeader, Select, SubmitButton, Table, Td, Textarea } from "@/components/ui";
 import { money, number, shortDate } from "@/lib/format";
@@ -6,7 +7,9 @@ import { PLACES } from "@/lib/places";
 import { fetchAll } from "@/lib/fetch-all";
 import { costByTrip, type ExpenseRow } from "@/lib/metrics";
 import { todayIn } from "@/lib/period";
+import { hasPhase3 } from "@/lib/phase";
 import { getSession } from "@/lib/session";
+import { appOrigin } from "@/lib/url";
 import { TRIP_STATUS_LABELS, TRIP_STATUSES, type Trip } from "@/lib/types";
 import { addTrip, deleteTrip, setTripStatus } from "./actions";
 
@@ -29,8 +32,13 @@ export default async function TripsPage({
     fetchAll<ExpenseRow>((a, b) => supabase.from("expenses").select("truck_id, trip_id, amount, category, expense_date").not("trip_id", "is", null).order("id").range(a, b)),
   ]);
 
-  const { data: customers } = await supabase.from("customers").select("id, name, archived_at").order("name");
+  const [{ data: customers }, phase3, origin] = await Promise.all([
+    supabase.from("customers").select("id, name, phone, archived_at").order("name"),
+    hasPhase3(supabase),
+    appOrigin(),
+  ]);
   const customerName = new Map((customers ?? []).map((c) => [c.id, c.name]));
+  const customerPhone = new Map((customers ?? []).map((c) => [c.id, c.phone as string | null]));
   const plate = new Map((trucks ?? []).map((t) => [t.id, t.plate_number]));
   const driverName = new Map((drivers ?? []).map((d) => [d.id, d.full_name]));
   const tripCost = costByTrip(expenses);
@@ -103,7 +111,12 @@ export default async function TripsPage({
             <Field label={`Price charged (${company.currency})`}>
               <Input name="revenue" type="number" min={0} step="1000" />
             </Field>
-            <Field label="Notes" wide>
+            {phase3 && (
+              <Field label="Instructions for the driver" hint="The driver sees this in the driver app. Keep prices and private notes out." wide>
+                <Textarea name="driver_instructions" placeholder="e.g. Load at gate 3, call Mr Said on arrival" />
+              </Field>
+            )}
+            <Field label="Notes (office only)" wide>
               <Textarea name="notes" />
             </Field>
           </FormGrid>
@@ -161,7 +174,17 @@ export default async function TripsPage({
                   )}
                 </Td>
                 <Td>
-                  {editable && <DeleteButton action={deleteTrip} id={t.id} what="trip" />}
+                  <div className="flex items-center gap-0.5">
+                    {t.tracking_token && !["draft", "cancelled"].includes(t.status) && (
+                      <ShareLink
+                        compact
+                        url={`${origin}/track/${t.tracking_token}`}
+                        phone={t.customer_id ? customerPhone.get(t.customer_id) : null}
+                        message={`${company.name}: follow your shipment ${t.reference ?? ""} (${t.origin} → ${t.destination}) here:`}
+                      />
+                    )}
+                    {editable && <DeleteButton action={deleteTrip} id={t.id} what="trip" />}
+                  </div>
                 </Td>
               </tr>
             );

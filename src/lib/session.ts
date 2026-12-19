@@ -28,6 +28,7 @@ export const getSession = cache(async () => {
     user,
     role,
     can: (area: Area) => canWrite(role, area),
+    isDriver: role === "driver",
     fullName: profile?.full_name ?? user.email ?? "",
     company: company ?? { id: "", name: "My Company", currency: "TZS", country: "Tanzania", time_zone: "Africa/Dar_es_Salaam" },
   };
@@ -38,4 +39,11 @@ export async function requireWrite(area: Area, back: string) {
   const s = await getSession();
   if (!s.can(area)) redirect(`${back}?error=${encodeURIComponent("Your role doesn't allow this change. Ask an owner or admin.")}`);
   return s;
+}
+
+/** Where each role lands after signing in: drivers get their app, dispatchers the dispatch board. */
+export function homeFor(role: Role | null): string {
+  if (role === "driver") return "/driver";
+  if (role === "operations") return "/dispatch";
+  return "/dashboard";
 }

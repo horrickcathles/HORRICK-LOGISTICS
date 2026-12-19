@@ -54,6 +54,7 @@ export async function addTrip(fd: FormData) {
     status,
     revenue: num(fd, "revenue") ?? 0,
     notes: text(fd, "notes"),
+    ...(text(fd, "driver_instructions") ? { driver_instructions: text(fd, "driver_instructions") } : {}),
   });
   revalidatePath(BACK);
   done(BACK, error, "Trip added.");
