@@ -2,12 +2,14 @@ import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { fetchAll } from "@/lib/fetch-all";
+import { FINANCE_DEFINITIONS, ageing, byCustomer, byTruck, cashFlow, comparable, statement, unbilled } from "@/lib/finance";
 import { FUEL_DEFINITIONS, fuelReport } from "@/lib/fuel";
 import { money } from "@/lib/format";
 import { PERIOD_LABELS, resolvePeriod, todayIn } from "@/lib/period";
 import { getNews, searchNews } from "@/lib/intel/news";
 import { getRates } from "@/lib/intel/rates";
 import { loadBriefing } from "@/lib/queries/briefing";
+import { loadFinance } from "@/lib/queries/finance";
 import { loadFuelRecords } from "@/lib/queries/fuel";
 import { loadOverview } from "@/lib/queries/overview";
 import type { getSession } from "@/lib/session";
@@ -90,6 +92,7 @@ const PAGES = {
   customers: "/customers",
   expenses: "/expenses",
   fuel: "/fuel",
+  money_reports: "/finance",
   invoices: "/invoices",
   maintenance: "/maintenance",
   notifications: "/notifications",
@@ -284,6 +287,38 @@ const fuelIntelligence: ReadTool = {
         note: "Warnings compare each truck with its own usual figure and assume full-tank fills. They are things to check, not proof of theft.",
       },
       navigate: undefined,
+    };
+  },
+};
+
+const moneyReport: ReadTool = {
+  kind: "read",
+  def: {
+    name: "money_report",
+    description:
+      "Profit & loss by expense category against the previous period and the same dates last year; cash flow (invoiced, collected, spent, net cash, collection rate); who owes money by how late (ageing); delivered trips not invoiced yet; profit by truck (fuel split out) and by customer. Use for P&L, cash, receivables, 'who owes me', unbilled work, year-on-year and customer questions.",
+    input_schema: { type: "object", properties: { period: { type: "string", enum: [...PERIOD_KEYS] }, from: { type: "string" }, to: { type: "string" } } },
+  },
+  async run(input, s) {
+    const t = today(s);
+    const period = resolvePeriod({ period: str(input.period) ?? "month", from: str(input.from), to: str(input.to) }, t);
+    const f = await loadFinance(s.supabase, period, s.company.currency);
+    const w = comparable(period, t);
+    const st = statement(f, w.from, w.to, w.prevFrom, w.prevTo);
+    const age = ageing(f, t);
+    const unb = unbilled(f, t);
+    return {
+      result: {
+        period: { label: PERIOD_LABELS[period.key], from: w.from, to: w.to, comparedWith: { from: w.prevFrom, to: w.prevTo }, cutAtToday: w.partial },
+        currency: s.company.currency,
+        profitAndLoss: { current: st.current, previous: st.previous, sameDatesLastYear: st.lastYear },
+        cashFlow: cashFlow(f, w.from, w.to),
+        owedToday: { total: age.total, byLateness: age.buckets, topCustomers: age.customers.slice(0, 5).map((c) => ({ name: c.name, total: c.total, oldestDue: c.oldest })) },
+        notInvoicedYet: { total: unb.total, trips: unb.trips.slice(0, 10) },
+        byTruck: byTruck(f, w.from, w.to),
+        byCustomer: byCustomer(f, w.from, w.to).slice(0, 10),
+        definitions: FINANCE_DEFINITIONS,
+      },
     };
   },
 };
@@ -760,7 +795,7 @@ const driverExpense: WriteTool = {
 
 /* ───────────────────────────── Who gets which tools ───────────────────────────── */
 
-const MANAGER_TOOLS: Tool[] = [businessSummary, briefing, listTrucks, listDrivers, findTrips, unpaidInvoices, driverPerformance, fuelIntelligence, pendingApprovals, industryNews, exchangeRates, openPage, logExpense, createTrip, updateTripStatus, assignTrip, reviewDriverExpense];
+const MANAGER_TOOLS: Tool[] = [businessSummary, briefing, listTrucks, listDrivers, findTrips, unpaidInvoices, driverPerformance, fuelIntelligence, moneyReport, pendingApprovals, industryNews, exchangeRates, openPage, logExpense, createTrip, updateTripStatus, assignTrip, reviewDriverExpense];
 const DRIVER_TOOLS: Tool[] = [driverTrips, driverTripUpdate, driverProblem, driverExpense];
 
 export function toolsFor(s: Session): Tool[] {
