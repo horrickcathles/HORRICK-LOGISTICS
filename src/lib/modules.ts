@@ -35,6 +35,7 @@ export const MODULES: AppModule[] = [
   { key: "maintenance", label: "Maintenance & Repairs", group: "Assets & compliance", icon: "Wrench", href: "/maintenance", status: "live" },
   { key: "documents", label: "Documents & Compliance", group: "Assets & compliance", icon: "FileCheck2", status: "soon", note: "Phase 3: insurance, licences and expiry tracking" },
 
+  { key: "intelligence", label: "Global Intelligence", group: "Intelligence", icon: "Globe2", href: "/intelligence", status: "live" },
   { key: "ai", label: "Horrick AI", group: "Intelligence", icon: "Sparkles", status: "live", note: "Speak or type: it prepares the change, you confirm" },
   { key: "reports", label: "Reports & Analytics", group: "Intelligence", icon: "BarChart3", status: "soon", note: "Phase 3: CSV, PDF and printable reports" },
 

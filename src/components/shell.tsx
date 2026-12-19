@@ -9,6 +9,7 @@ import {
   FileCheck2,
   Fuel,
   Gauge,
+  Globe2,
   LineChart,
   LogOut,
   MapPin,
@@ -41,7 +42,7 @@ import type { Alerts } from "@/lib/queries/notifications";
 import { MODULE_GROUPS, MODULES, type AppModule } from "@/lib/modules";
 
 const ICONS: Record<string, LucideIcon> = {
-  Gauge, Truck, Route, ClipboardList, MapPin, Users, Building2, LineChart, Fuel, Receipt, Wrench, FileCheck2, Sparkles, BarChart3, Bell, Plug, Settings,
+  Gauge, Globe2, Truck, Route, ClipboardList, MapPin, Users, Building2, LineChart, Fuel, Receipt, Wrench, FileCheck2, Sparkles, BarChart3, Bell, Plug, Settings,
 };
 
 /* ───────────────────────────── Theme ───────────────────────────── */
@@ -330,6 +331,10 @@ function buildCommands(): Command[] {
     { id: "p-last", label: "Overview: last month", hint: "View", icon: Gauge, run: (r) => r.push("/dashboard?period=last_month") },
     { id: "p-year", label: "Overview: this year", hint: "View", icon: Gauge, run: (r) => r.push("/dashboard?period=year") },
     { id: "d-board", label: "Dispatch board", hint: "View", icon: ClipboardList, run: (r) => r.push("/dispatch") },
+    { id: "i-news", label: "Logistics news (Tanzania & East Africa)", hint: "Intelligence", icon: Globe2, run: (r) => r.push("/intelligence?region=Tanzania") },
+    { id: "i-rates", label: "Exchange rates", hint: "Intelligence", icon: Globe2, run: (r) => r.push("/intelligence/markets") },
+    { id: "i-weather", label: "Weather on my routes", hint: "Intelligence", icon: Globe2, run: (r) => r.push("/intelligence/weather") },
+    { id: "i-learn", label: "Learn: explain a logistics term", hint: "Intelligence", icon: Globe2, run: (r) => r.push("/intelligence/learn") },
     { id: "e-approve", label: "Approve driver expenses", hint: "View", icon: Fuel, run: (r) => r.push("/expenses#approvals") },
     { id: "t-transit", label: "Trips in transit", hint: "View", icon: Route, run: (r) => r.push("/trips?status=in_transit") },
     { id: "t-delayed", label: "Delayed trips", hint: "View", icon: Route, run: (r) => r.push("/trips?status=delayed") },

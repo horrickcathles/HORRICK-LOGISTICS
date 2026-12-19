@@ -54,16 +54,20 @@ Design system, app shell with all modules (unfinished ones marked *Soon* / *Setu
 - [x] In-app notifications
 - [ ] Maps and route planning (Mapbox or Google Maps, after checking Tanzania coverage and cost)
 - [ ] Live GPS: only from a real tracker or telematics feed; stale positions will be shown as stale
-- [ ] Weather on active routes
+- [x] Weather forecasts on active routes (Phase 5 → Route weather)
 - [ ] Email, SMS and WhatsApp alerts (need accounts, see below)
 
-## Phase 5: Horrick Global Intelligence
+## Phase 5: Horrick Global Intelligence (`/intelligence`)
 
-- [ ] Logistics news from named publishers (centrally cached, source and date on every item, never invented), filters by region and topic, "why it matters" by Horrick AI
-- [ ] Global industry leaders (DHL, Maersk, DP World, …): verified profiles and their latest public news
-- [ ] Market data with source and update time (exchange rates first)
-- [ ] Learning centre with "Explain this to me"
-- [ ] Infrastructure map, opportunity radar
+- [x] **News** from The Loadstar, Splash247, gCaptain and Supply Chain Dive, plus Tanzanian and East African news sites found through the GDELT Project's open index. Fetched once for everyone and refreshed hourly; every item shows its publisher, date and link; nothing older than 30 days; sources that fail are shown as failing, never filled in. Filters by region (Tanzania, East Africa, Africa, Global) and topic; relevance set by visible keyword rules
+- [x] With an API key: "What could matter for your business", where Horrick AI restates up to four headlines and adds a clearly marked interpretation (cached)
+- [x] **Industry leaders**: 15 profiles (DHL, Maersk, DP World, MSC, CMA CGM, Kuehne+Nagel, DSV, FedEx, UPS, Amazon, Uber Freight, TPA, KPA, Transnet, TAZARA) with headquarters, activities and official site only; latest developments are dated articles that name them
+- [x] **Markets**: exchange rates against the company currency (ExchangeRate-API, once a day, attributed, labelled "not bank rates"). Fuel prices (link to EWURA), freight indices, port congestion and commodities are shown as *not connected* until a real source exists
+- [x] **Route weather**: MET Norway forecasts for the cities on trips moving or leaving within 3 days, plus the main hubs; heavy rain, thunderstorm and strong-wind flags worded as forecasts (CC BY 4.0, credited)
+- [x] **Learn**: 11 plain-language lessons at three levels, and **Explain this to me** (Horrick AI, cached, needs the key)
+- [x] Horrick AI answers industry and currency questions from these dated sources and names the publisher and date; "From the industry" headlines on the daily briefing
+- [ ] Follow a company and get an alert when it is in the news
+- [ ] Infrastructure map (ports, borders, corridors), opportunity radar (public tenders), more African publishers (each one checked before it is added)
 
 ## Phase 6: Commercial expansion
 
@@ -75,7 +79,8 @@ Design system, app shell with all modules (unfinished ones marked *Soon* / *Setu
 | What | Needed for | What to do |
 |---|---|---|
 | **Run migration 003** | Driver app, approvals, alerts, AI saving changes, tracking links, photos | Supabase → SQL Editor → paste `supabase/migrations/003_phase3_drivers_dispatch_alerts.sql` → Run. Safe while the app is live |
-| **Anthropic API key** | Horrick AI, briefing summary | Vercel → Settings → Environment Variables → `ANTHROPIC_API_KEY` (server only), then redeploy. Optional: `ANTHROPIC_MODEL`, `ANTHROPIC_FAST_MODEL` |
+| **Anthropic API key** | Horrick AI, briefing summary, news reading, Explain this to me | Vercel → Settings → Environment Variables → `ANTHROPIC_API_KEY` (server only), then redeploy. Optional: `ANTHROPIC_MODEL`, `ANTHROPIC_FAST_MODEL` |
+| Weather contact (optional) | MET Norway asks apps to identify themselves | Once horricklogistics.com is live, set `WEATHER_CONTACT=https://horricklogistics.com` in Vercel |
 | Live tracking | Truck positions | A GPS / telematics provider with an API |
 | Email alerts | Alerts by email | A sending service (e.g. Resend) and a verified domain |
 | SMS | Alerts by text | An SMS gateway (e.g. Africa's Talking, Beem) |
@@ -84,4 +89,4 @@ Design system, app shell with all modules (unfinished ones marked *Soon* / *Setu
 
 ## How work is verified
 
-`npm run typecheck` · `npm run lint` · `npm test` (metrics, periods, dispatch suggestions, briefing) · `npm run test:db` (runs every migration on an in-memory Postgres and checks security, money and driver rules) · `npm run build` · screenshots of new screens on phone and desktop before a phase is called done.
+`npm run typecheck` · `npm run lint` · `npm test` (metrics, periods, dispatch suggestions, briefing, feed reader, news tagging, weather maths) · `npm run test:db` (runs every migration on an in-memory Postgres and checks security, money and driver rules) · `npm run build` · screenshots of new screens on phone and desktop before a phase is called done.

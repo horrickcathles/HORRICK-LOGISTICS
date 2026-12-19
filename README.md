@@ -18,6 +18,7 @@ Fleet management for trucking companies — Tanzania first. Track trucks, driver
 - **Driver app** (`/driver`, English and Kiswahili): today's trip, Start → Arrived → Delivered with photo, fuel and costs with receipt photos, problem reports, works offline; drivers never see prices or other drivers
 - **Horrick AI**: speak or type; it reads your real data and prepares changes that you confirm (logged for review); drivers can report by voice
 - **Daily briefing** on the overview, **alerts** (bell + page), **driver cost approvals**, and **customer tracking links** (no login, no prices)
+- **Horrick Global Intelligence** (`/intelligence`): logistics news from named publishers and East African sites (source, date and link on every item), industry leader profiles, exchange rates, weather on your routes, and a learning centre with "Explain this to me". Free public sources, fetched once for all users and cached; no keys needed except Horrick AI's
 - Light and dark themes, ⌘K command palette, mobile layout
 
 Every figure is calculated by one engine (`src/lib/metrics.ts`) with written definitions and tests. See **[docs/ROADMAP.md](docs/ROADMAP.md)** for what's next.

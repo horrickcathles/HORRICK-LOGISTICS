@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { fetchAll } from "@/lib/fetch-all";
 import { money } from "@/lib/format";
 import { PERIOD_LABELS, resolvePeriod, todayIn } from "@/lib/period";
+import { getNews, searchNews } from "@/lib/intel/news";
+import { getRates } from "@/lib/intel/rates";
 import { loadBriefing } from "@/lib/queries/briefing";
 import { loadOverview } from "@/lib/queries/overview";
 import type { getSession } from "@/lib/session";
@@ -89,6 +91,10 @@ const PAGES = {
   maintenance: "/maintenance",
   notifications: "/notifications",
   settings: "/settings",
+  intelligence: "/intelligence",
+  exchange_rates: "/intelligence/markets",
+  route_weather: "/intelligence/weather",
+  learn: "/intelligence/learn",
 } as const;
 
 const PERIOD_KEYS = ["today", "week", "month", "last_month", "quarter", "year", "custom"] as const;
@@ -290,6 +296,49 @@ const openPage: ReadTool = {
     if (href === "/trips" && str(input.filter)) params.set("status", str(input.filter)!);
     const url = params.size ? `${href}?${params}` : href;
     return { result: { opened: url }, navigate: url };
+  },
+};
+
+const industryNews: ReadTool = {
+  kind: "read",
+  def: {
+    name: "industry_news",
+    description:
+      "Recent logistics news (last 30 days) from named publishers and East African news sites: headline, publisher, date, region, topics and link. Use for questions about the industry, a company (e.g. DP World, Maersk), ports, corridors, fuel, rules or opportunities. Answer only from what it returns, name the publisher and date, and say so if nothing relevant is found.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Keywords, e.g. 'DP World Dar es Salaam' or 'electric trucks'" },
+        region: { type: "string", enum: ["Tanzania", "East Africa", "Africa", "Global"] },
+      },
+    },
+  },
+  async run(input) {
+    const feed = await getNews();
+    const pool = str(input.region) ? feed.items.filter((i) => i.region === str(input.region)) : feed.items;
+    const hits = searchNews(pool, str(input.query) ?? "", 12);
+    return {
+      result: {
+        checkedAt: feed.fetchedAt,
+        items: hits.map((i) => ({ headline: i.title, publisher: i.publisher, date: i.publishedAt?.slice(0, 10) ?? "unknown", region: i.region, topics: i.topics, summary: i.summary || undefined, link: i.url })),
+        note: hits.length ? "Headlines and summaries are the publishers' own." : "Nothing matching in the last 30 days of our sources.",
+      },
+    };
+  },
+};
+
+const exchangeRates: ReadTool = {
+  kind: "read",
+  def: {
+    name: "exchange_rates",
+    description: "Today's reference exchange rates (published once a day by ExchangeRate-API; not bank rates) for converting between currencies such as TZS, USD, EUR, KES, UGX, RWF, ZMW.",
+    input_schema: { type: "object", properties: { currencies: { type: "array", items: { type: "string" }, description: "ISO codes, e.g. ['USD','KES']" } } },
+  },
+  async run(input) {
+    const r = await getRates();
+    if (!r.ok) return { result: { error: "Rates are not available just now." } };
+    const want = Array.isArray(input.currencies) ? (input.currencies as unknown[]).filter((c): c is string => typeof c === "string").map((c) => c.toUpperCase()).slice(0, 12) : ["TZS", "USD", "EUR", "GBP", "KES", "UGX", "RWF", "ZMW"];
+    return { result: { base: r.base, publishedAt: r.updatedAt, source: "ExchangeRate-API (reference rates, not bank rates)", unitsPerUSD: Object.fromEntries(want.filter((c) => r.rates[c]).map((c) => [c, r.rates[c]])) } };
   },
 };
 
@@ -670,7 +719,7 @@ const driverExpense: WriteTool = {
 
 /* ───────────────────────────── Who gets which tools ───────────────────────────── */
 
-const MANAGER_TOOLS: Tool[] = [businessSummary, briefing, listTrucks, listDrivers, findTrips, unpaidInvoices, driverPerformance, pendingApprovals, openPage, logExpense, createTrip, updateTripStatus, assignTrip, reviewDriverExpense];
+const MANAGER_TOOLS: Tool[] = [businessSummary, briefing, listTrucks, listDrivers, findTrips, unpaidInvoices, driverPerformance, pendingApprovals, industryNews, exchangeRates, openPage, logExpense, createTrip, updateTripStatus, assignTrip, reviewDriverExpense];
 const DRIVER_TOOLS: Tool[] = [driverTrips, driverTripUpdate, driverProblem, driverExpense];
 
 export function toolsFor(s: Session): Tool[] {

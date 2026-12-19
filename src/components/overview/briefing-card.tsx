@@ -1,10 +1,11 @@
-import { AlertTriangle, ArrowRight, CheckCircle2, Info, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Globe2, Info, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ListenButton } from "@/components/overview/listen-button";
 import { briefingSummary } from "@/lib/assistant/briefing-ai";
 import type { Briefing, BriefingItem } from "@/lib/briefing";
-import { shortDate } from "@/lib/format";
+import { relativeTime, shortDate } from "@/lib/format";
+import { getNews } from "@/lib/intel/news";
 
 const ICON = { neg: AlertTriangle, warn: AlertTriangle, info: Info } as const;
 const TONE = { neg: "text-neg", warn: "text-warn", info: "text-accent-fg" } as const;
@@ -62,7 +63,7 @@ export function BriefingCard({ b, companyId, lang }: { b: Briefing; companyId: s
           </>
         )}
         {b.alerts.length > 0 && (
-          <details className="group mt-3">
+          <details className="group mt-3 mb-1">
             <summary className="cursor-pointer text-xs font-medium text-accent-fg select-none">Also worth a look ({b.alerts.length})</summary>
             <ul className="mt-2 space-y-1.5">
               {b.alerts.map((a, i) => (
@@ -72,7 +73,52 @@ export function BriefingCard({ b, companyId, lang }: { b: Briefing; companyId: s
           </details>
         )}
       </div>
+
+      <Suspense fallback={null}>
+        <IndustryStrip />
+      </Suspense>
     </section>
+  );
+}
+
+/** Three recent, relevant headlines from Global Intelligence, with publisher and date. */
+async function IndustryStrip() {
+  let items;
+  try {
+    const feed = await getNews();
+    const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    const rank = { high: 0, medium: 1, low: 2 } as const;
+    items = feed.items
+      .filter((i) => i.publishedAt && i.publishedAt >= weekAgo && i.relevance !== "low")
+      .sort((a, b) => rank[a.relevance] - rank[b.relevance] || (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""))
+      .slice(0, 3);
+  } catch {
+    return null;
+  }
+  if (!items.length) return null;
+  return (
+    <div className="border-t border-line px-5 py-4">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted uppercase">
+          <Globe2 size={13} /> From the industry
+        </p>
+        <Link href="/intelligence" className="text-xs font-medium text-accent-fg">
+          Global Intelligence →
+        </Link>
+      </div>
+      <ul className="space-y-2">
+        {items.map((i) => (
+          <li key={i.id} className="text-sm">
+            <a href={i.url} target="_blank" rel="noopener noreferrer" className="font-medium text-fg hover:text-accent-fg">
+              {i.title}
+            </a>
+            <span className="block text-xs text-muted">
+              {i.publisher} · {i.publishedAt ? relativeTime(i.publishedAt) : ""} · {i.region}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
