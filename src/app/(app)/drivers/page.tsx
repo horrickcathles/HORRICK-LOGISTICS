@@ -52,7 +52,7 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="Drivers & Staff" description="Who drives for you, how to reach them, and when their licences run out.">
+      <PageHeader title="Drivers & Staff" description={<>Who drives for you, how to reach them, and when their licences run out. <a href="/drivers/performance" className="font-medium text-accent-fg hover:underline">See performance</a></>}>
         <FilterTabs
           label="Show"
           items={[

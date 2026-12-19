@@ -56,6 +56,24 @@ export async function loadBriefing(supabase: SupabaseClient, company: Company, t
   const fuelPlate = new Map((fuelTrucks ?? []).map((t) => [t.id, t.plate_number]));
   const topFuel = fuel.warnings[0];
 
+  // Other dated documents (migration 004). Truck papers and licences already come through reminders.
+  const docsRes = await supabase
+    .from("documents")
+    .select("subject, kind, title, expires_on, truck:trucks(plate_number), driver:drivers(full_name)")
+    .is("archived_at", null)
+    .not("expires_on", "is", null)
+    .lte("expires_on", addDays(today, 30))
+    .order("expires_on")
+    .limit(20);
+  const LABEL: Record<string, string> = { registration: "Registration card", permit: "Permit", medical: "Medical certificate", contract: "Contract", tax: "Tax certificate", insurance: "Insurance", other: "Document" };
+  const documents = (docsRes.error ? [] : (docsRes.data ?? []))
+    .filter((d) => !(d.subject === "truck" && ["insurance", "road_licence", "inspection"].includes(d.kind)) && !(d.subject === "driver" && d.kind === "driving_licence"))
+    .map((d) => ({
+      label: (d.title as string | null)?.trim() || LABEL[d.kind as string] || "Document",
+      owner: d.subject === "truck" ? (one(d.truck as { plate_number: string } | { plate_number: string }[] | null)?.plate_number ?? "A truck") : d.subject === "driver" ? (one(d.driver as { full_name: string } | { full_name: string }[] | null)?.full_name ?? "A driver") : "Company",
+      date: d.expires_on as string,
+    }));
+
   const custIds = [...new Set((overdue.data ?? []).map((i) => i.customer_id))];
   const { data: customers } = custIds.length ? await supabase.from("customers").select("id, name").in("id", custIds) : { data: [] };
   const custName = new Map((customers ?? []).map((c) => [c.id, c.name as string]));
@@ -100,6 +118,7 @@ export async function loadBriefing(supabase: SupabaseClient, company: Company, t
     receivables: data.receivables,
     reminders: data.reminders,
     licences: data.licences.map((d) => ({ full_name: d.full_name, license_expiry: d.license_expiry as string })),
+    documents,
     fuel: {
       count: fuel.warnings.filter((w) => w.severity !== "low").length,
       high: fuel.warnings.filter((w) => w.severity === "high").length,
