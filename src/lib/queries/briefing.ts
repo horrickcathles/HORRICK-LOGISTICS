@@ -1,7 +1,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildBriefing, type Briefing } from "@/lib/briefing";
+import { fuelReport } from "@/lib/fuel";
 import { addDays, resolvePeriod } from "@/lib/period";
+import { loadFuelRecords } from "@/lib/queries/fuel";
 import { loadOverview, type OverviewData } from "@/lib/queries/overview";
 
 type Company = { currency: string };
@@ -47,6 +49,13 @@ export async function loadBriefing(supabase: SupabaseClient, company: Company, t
       .limit(5),
   ]);
 
+  // Fuel warnings from the last 7 days, judged against each truck's full history.
+  const fuelRecords = await loadFuelRecords(supabase, today).catch(() => []);
+  const { data: fuelTrucks } = fuelRecords.length ? await supabase.from("trucks").select("id, plate_number") : { data: [] };
+  const fuel = fuelReport(fuelRecords, fuelTrucks ?? [], { from: addDays(today, -6), to: today, currency: company.currency });
+  const fuelPlate = new Map((fuelTrucks ?? []).map((t) => [t.id, t.plate_number]));
+  const topFuel = fuel.warnings[0];
+
   const custIds = [...new Set((overdue.data ?? []).map((i) => i.customer_id))];
   const { data: customers } = custIds.length ? await supabase.from("customers").select("id, name").in("id", custIds) : { data: [] };
   const custName = new Map((customers ?? []).map((c) => [c.id, c.name as string]));
@@ -91,6 +100,12 @@ export async function loadBriefing(supabase: SupabaseClient, company: Company, t
     receivables: data.receivables,
     reminders: data.reminders,
     licences: data.licences.map((d) => ({ full_name: d.full_name, license_expiry: d.license_expiry as string })),
+    fuel: {
+      count: fuel.warnings.filter((w) => w.severity !== "low").length,
+      high: fuel.warnings.filter((w) => w.severity === "high").length,
+      extraCost: fuel.extraCost,
+      top: topFuel && topFuel.severity !== "low" ? `${topFuel.truck_id ? `${fuelPlate.get(topFuel.truck_id) ?? "A truck"}: ` : ""}${topFuel.title.toLowerCase()}` : null,
+    },
     pendingApprovals: {
       count: (pending.data ?? []).length,
       total: (pending.data ?? []).reduce((s, r) => s + Number(r.amount), 0),

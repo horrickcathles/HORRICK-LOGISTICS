@@ -62,4 +62,15 @@ describe("buildBriefing", () => {
     const b = buildBriefing({ ...empty, delayed: [{ reference: "HL-2026-0009", route: "Dar → Lusaka", plate: "T 900 BBB", expected: "2026-12-16", markedDelayed: false }] });
     expect(b.actions[0].why).toBe("3 days past expected arrival · T 900 BBB");
   });
+
+  it("adds fuel warnings from the week, linking to the fuel page", () => {
+    const b = buildBriefing({ ...empty, fuel: { count: 2, high: 1, extraCost: 450000, top: "T 100 AAA: used 33% more fuel than usual" } });
+    expect(b.actions[0]).toMatchObject({
+      tone: "neg",
+      text: "Check 2 fuel warnings from this week",
+      why: "T 100 AAA: used 33% more fuel than usual · about TZS 450,000 of possible extra fuel",
+      href: "/fuel?period=week",
+    });
+    expect(buildBriefing({ ...empty, fuel: { count: 0, high: 0, extraCost: 0, top: null } }).actions).toEqual([]);
+  });
 });

@@ -2,11 +2,13 @@ import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { fetchAll } from "@/lib/fetch-all";
+import { FUEL_DEFINITIONS, fuelReport } from "@/lib/fuel";
 import { money } from "@/lib/format";
 import { PERIOD_LABELS, resolvePeriod, todayIn } from "@/lib/period";
 import { getNews, searchNews } from "@/lib/intel/news";
 import { getRates } from "@/lib/intel/rates";
 import { loadBriefing } from "@/lib/queries/briefing";
+import { loadFuelRecords } from "@/lib/queries/fuel";
 import { loadOverview } from "@/lib/queries/overview";
 import type { getSession } from "@/lib/session";
 import { EXPENSE_CATEGORIES, TRIP_STATUSES, TRIP_STATUS_LABELS } from "@/lib/types";
@@ -87,6 +89,7 @@ const PAGES = {
   drivers: "/drivers",
   customers: "/customers",
   expenses: "/expenses",
+  fuel: "/fuel",
   invoices: "/invoices",
   maintenance: "/maintenance",
   notifications: "/notifications",
@@ -244,6 +247,44 @@ const driverPerformance: ReadTool = {
       };
     });
     return { result: { period: { label: PERIOD_LABELS[period.key], from: period.from, to: period.to }, currency: s.company.currency, drivers: rows.sort((a, b) => b.tripsCompleted - a.tripsCompleted) } };
+  },
+};
+
+const fuelIntelligence: ReadTool = {
+  kind: "read",
+  def: {
+    name: "fuel_intelligence",
+    description:
+      "Fuel efficiency for a period: fleet and per-truck km per litre against each truck's usual figure, fuel spend, cost per km, possible extra fuel (estimate), and warnings (low km/L, price above usual, unusually large fills, fills close together, odometer problems) with the fills behind each. Use for any question about fuel, diesel, fuel theft or waste, or which truck uses too much fuel.",
+    input_schema: { type: "object", properties: { period: { type: "string", enum: [...PERIOD_KEYS] }, from: { type: "string" }, to: { type: "string" }, plate: { type: "string" } } },
+  },
+  async run(input, s) {
+    const period = resolvePeriod({ period: str(input.period) ?? "month", from: str(input.from), to: str(input.to) }, today(s));
+    const t = str(input.plate) ? await findTruck(s, str(input.plate)) : { id: null as string | null };
+    if ("error" in t && t.error) return { result: { error: t.error } };
+    const [records, { data: trucks }] = await Promise.all([loadFuelRecords(s.supabase, period.to), s.supabase.from("trucks").select("id, plate_number")]);
+    const r = fuelReport(t.id ? records.filter((x) => x.truck_id === t.id) : records, trucks ?? [], { from: period.from, to: period.to, currency: s.company.currency });
+    const plate = new Map((trucks ?? []).map((x) => [x.id, x.plate_number]));
+    return {
+      result: {
+        period: { label: PERIOD_LABELS[period.key], from: period.from, to: period.to },
+        currency: s.company.currency,
+        method: FUEL_DEFINITIONS.kmPerLitre,
+        fleet: { spend: r.spend, litres: r.litres, kmChecked: r.km, kmPerLitre: r.kmPerL, costPerKm: r.costPerKm, pricePerLitre: r.pricePerL, dataCoverage: r.coverage, possibleExtraLitres: r.extraLitres, possibleExtraCost: r.extraCost },
+        trucks: r.trucks.map((x) => ({ plate: x.plate, kmPerLitre: x.kmPerL, usualKmPerLitre: x.usual, vsUsual: x.vsUsual, litres: x.litres, spend: x.spend, costPerKm: x.costPerKm, warnings: x.warnings })),
+        warnings: r.warnings.slice(0, 15).map((w) => ({
+          severity: w.severity,
+          truck: w.truck_id ? plate.get(w.truck_id) : null,
+          date: w.date,
+          title: w.title,
+          reason: w.reason,
+          extraCost: w.extraCost,
+          fills: w.records.map((f) => ({ date: f.date, litres: f.litres, odometerKm: f.odometer_km, amount: f.amount, station: f.vendor, trip: f.trip_ref, driver: f.driver })),
+        })),
+        note: "Warnings compare each truck with its own usual figure and assume full-tank fills. They are things to check, not proof of theft.",
+      },
+      navigate: undefined,
+    };
   },
 };
 
@@ -719,7 +760,7 @@ const driverExpense: WriteTool = {
 
 /* ───────────────────────────── Who gets which tools ───────────────────────────── */
 
-const MANAGER_TOOLS: Tool[] = [businessSummary, briefing, listTrucks, listDrivers, findTrips, unpaidInvoices, driverPerformance, pendingApprovals, industryNews, exchangeRates, openPage, logExpense, createTrip, updateTripStatus, assignTrip, reviewDriverExpense];
+const MANAGER_TOOLS: Tool[] = [businessSummary, briefing, listTrucks, listDrivers, findTrips, unpaidInvoices, driverPerformance, fuelIntelligence, pendingApprovals, industryNews, exchangeRates, openPage, logExpense, createTrip, updateTripStatus, assignTrip, reviewDriverExpense];
 const DRIVER_TOOLS: Tool[] = [driverTrips, driverTripUpdate, driverProblem, driverExpense];
 
 export function toolsFor(s: Session): Tool[] {

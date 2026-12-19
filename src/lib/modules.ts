@@ -29,7 +29,8 @@ export const MODULES: AppModule[] = [
   { key: "customers", label: "Customers & Contracts", group: "People & customers", icon: "Building2", href: "/customers", status: "live" },
 
   { key: "finance", label: "Financial Intelligence", group: "Money", icon: "LineChart", status: "soon", note: "Phase 3: P&L statements, cash flow, year-over-year" },
-  { key: "fuel", label: "Fuel & Expenses", group: "Money", icon: "Fuel", href: "/expenses", status: "live" },
+  { key: "fuel", label: "Fuel & Expenses", group: "Money", icon: "Wallet", href: "/expenses", status: "live" },
+  { key: "fuel_intel", label: "Fuel Intelligence", group: "Money", icon: "Fuel", href: "/fuel", status: "live" },
   { key: "invoices", label: "Invoices & Payments", group: "Money", icon: "Receipt", href: "/invoices", status: "live" },
 
   { key: "maintenance", label: "Maintenance & Repairs", group: "Assets & compliance", icon: "Wrench", href: "/maintenance", status: "live" },

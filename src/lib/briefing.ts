@@ -25,6 +25,8 @@ export type BriefingFacts = {
   reminders: { label: string; detail: string; date: string | null; overdue: boolean }[];
   licences: { full_name: string; license_expiry: string }[];
   pendingApprovals: { count: number; total: number };
+  /** Fuel warnings from the last 7 days (Fuel Intelligence). */
+  fuel?: { count: number; high: number; extraCost: number; top: string | null };
 };
 
 export type BriefingItem = { tone: "neg" | "warn" | "info"; text: string; why: string; href: string; priority: number };
@@ -146,6 +148,16 @@ export function buildBriefing(f: BriefingFacts): Briefing {
       text: `Approve ${f.pendingApprovals.count} driver cost${f.pendingApprovals.count === 1 ? "" : "s"}`,
       why: `${money(f.pendingApprovals.total, cur)} waiting; they count in your books once approved`,
       href: "/expenses#approvals",
+    });
+  }
+
+  if (f.fuel && f.fuel.count > 0) {
+    items.push({
+      tone: f.fuel.high ? "neg" : "warn",
+      priority: f.fuel.high ? 70 : 52,
+      text: `Check ${f.fuel.count} fuel warning${f.fuel.count === 1 ? "" : "s"} from this week`,
+      why: [f.fuel.top, f.fuel.extraCost > 0 ? `about ${money(f.fuel.extraCost, cur)} of possible extra fuel` : null].filter(Boolean).join(" · ") || "Fills that don't match the truck's usual figure",
+      href: "/fuel?period=week",
     });
   }
 
