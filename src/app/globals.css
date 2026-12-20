@@ -399,8 +399,19 @@ details > summary::-webkit-details-marker {
 .btn-sheen:hover::after { transform: translateX(120%); }
 .landing-nav { transition: background-color 0.3s, border-color 0.3s; border-color: transparent; }
 [data-scrolled] .landing-nav { background-color: rgb(3 7 18 / 0.78); border-color: rgb(255 255 255 / 0.07); }
+/* Horrick AI command bar: a slowly turning blue-to-cyan edge, and fading example prompts */
+.ask-ring {
+  background: conic-gradient(from var(--angle), rgb(77 124 255 / 0.25), #4d7cff, #22d3ee, rgb(34 211 238 / 0.25) 40%, rgb(77 124 255 / 0.25) 70%, #2f5bff, rgb(77 124 255 / 0.25));
+  animation: border-spin 10s linear infinite;
+}
+@keyframes ask-idea {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.ask-idea { display: inline-block; animation: ask-idea 0.45s ease-out; }
+
 @media (prefers-reduced-motion: reduce) {
-  .marquee, .glow-border, .voice-bar, .grow-bar, .slide-in, .tab-progress, .drive, .road-lines, .twinkle, .drift { animation: none; }
+  .ask-ring, .ask-idea, .marquee, .glow-border, .voice-bar, .grow-bar, .slide-in, .tab-progress, .drive, .road-lines, .twinkle, .drift { animation: none; }
 }
 
 .mobile-cta { transform: translateY(110%); transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }

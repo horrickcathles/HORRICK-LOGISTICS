@@ -81,6 +81,37 @@ async function findTrip(s: Session, reference?: string) {
   return data;
 }
 
+
+/** A truck or driver this person has asked Horrick AI to add but hasn't confirmed yet (so one message can add a truck AND its first trip). */
+async function pendingNew(s: Session, tool: "create_truck" | "create_driver", value?: string): Promise<string | undefined> {
+  if (!value) return undefined;
+  const since = new Date(Date.now() - 30 * 60_000).toISOString();
+  const { data } = await s.supabase.from("ai_actions").select("input").eq("user_id", s.user.id).eq("tool", tool).eq("status", "proposed").gte("created_at", since);
+  const want = tool === "create_truck" ? norm(value) : value.trim().toLowerCase();
+  for (const r of data ?? []) {
+    const inp = (r.input ?? {}) as Record<string, unknown>;
+    const v = String(tool === "create_truck" ? inp.plate_number ?? "" : inp.full_name ?? "");
+    if (tool === "create_truck" ? norm(v) === want || norm(v).includes(want) : v.toLowerCase().includes(want)) return v;
+  }
+  return undefined;
+}
+
+/** Resolve a truck/driver that was still waiting for confirmation when the change was prepared. */
+async function resolvePending(s: Session, p: Input): Promise<{ row: Input; error?: string }> {
+  const { pending_plate, pending_driver, ...row } = p;
+  if (typeof pending_plate === "string") {
+    const { data } = await s.supabase.from("trucks").select("id").eq("plate_number", pending_plate).maybeSingle();
+    if (!data) return { row, error: `Confirm truck ${pending_plate} first.` };
+    row.truck_id = data.id;
+  }
+  if (typeof pending_driver === "string") {
+    const { data } = await s.supabase.from("drivers").select("id").eq("full_name", pending_driver).maybeSingle();
+    if (!data) return { row, error: `Confirm driver ${pending_driver} first.` };
+    row.driver_id = data.id;
+  }
+  return { row };
+}
+
 /* ───────────────────────────── Read tools (managers) ───────────────────────────── */
 
 const PAGES = {
@@ -451,7 +482,8 @@ const logExpense: WriteTool = {
     const amount = num(input.amount);
     if (amount === undefined || amount <= 0) return { error: "The amount is missing. Ask how much was spent." };
     const truck = await findTruck(s, str(input.plate));
-    if (truck.error) return { error: truck.error };
+    const pendingPlate = truck.error ? await pendingNew(s, "create_truck", str(input.plate)) : undefined;
+    if (truck.error && !pendingPlate) return { error: truck.error };
     let trip = null;
     if (str(input.trip_reference)) {
       trip = await findTrip(s, str(input.trip_reference));
@@ -460,11 +492,17 @@ const logExpense: WriteTool = {
     const litres = num(input.litres);
     const d = date(input.date) ?? today(s);
     return {
-      summary: [`Log ${category} ${money(amount, s.company.currency)}`, litres ? `${litres} L` : null, truck.plate, trip?.reference, str(input.vendor), d === today(s) ? "today" : d].filter(Boolean).join(" · "),
-      payload: { category, amount, litres: litres ?? null, truck_id: truck.id ?? (trip?.truck_id ?? null), trip_id: trip?.id ?? null, vendor: str(input.vendor, 200) ?? null, expense_date: d, notes: str(input.notes) ?? "Added with Horrick AI" },
+      summary: [`Log ${category} ${money(amount, s.company.currency)}`, litres ? `${litres} L` : null, truck.plate ?? pendingPlate, trip?.reference, str(input.vendor), d === today(s) ? "today" : d].filter(Boolean).join(" · "),
+      payload: {
+        category, amount, litres: litres ?? null, truck_id: truck.id ?? (trip?.truck_id ?? null), trip_id: trip?.id ?? null, vendor: str(input.vendor, 200) ?? null, expense_date: d, notes: str(input.notes) ?? "Added with Horrick AI",
+        ...(pendingPlate ? { pending_plate: pendingPlate } : {}),
+      },
     };
   },
-  async execute(p, s) {
+  async execute(raw, s) {
+    const resolved = await resolvePending(s, raw);
+    if (resolved.error) return { ok: false, message: resolved.error };
+    const p = resolved.row;
     const { error } = await s.supabase.from("expenses").insert(p);
     if (error) return { ok: false, message: error.message };
     refresh("/expenses", "/dashboard");
@@ -502,16 +540,18 @@ const createTrip: WriteTool = {
     const destination = str(input.destination, 120);
     if (!origin || !destination) return { error: "Ask where the trip starts and ends." };
     const truck = await findTruck(s, str(input.plate));
-    if (truck.error) return { error: truck.error };
+    const pendingPlate = truck.error ? await pendingNew(s, "create_truck", str(input.plate)) : undefined;
+    if (truck.error && !pendingPlate) return { error: truck.error };
     const driver = await findDriver(s, str(input.driver_name));
-    if (driver.error) return { error: driver.error };
+    const pendingDriver = driver.error ? await pendingNew(s, "create_driver", str(input.driver_name)) : undefined;
+    if (driver.error && !pendingDriver) return { error: driver.error };
     const start = date(input.start_date) ?? today(s);
     const eta = date(input.expected_arrival) ?? null;
     if (eta && eta < start) return { error: "Expected arrival is before departure. Ask for the right dates." };
     const revenue = num(input.revenue);
-    const status = truck.id && driver.id ? "assigned" : "planned";
+    const status = (truck.id || pendingPlate) && (driver.id || pendingDriver) ? "assigned" : "planned";
     return {
-      summary: [`New trip ${origin} → ${destination}`, start === today(s) ? "leaving today" : `leaving ${start}`, truck.plate, driver.name, str(input.customer_name), revenue ? money(revenue, s.company.currency) : null].filter(Boolean).join(" · "),
+      summary: [`New trip ${origin} → ${destination}`, start === today(s) ? "leaving today" : `leaving ${start}`, truck.plate ?? pendingPlate, driver.name ?? pendingDriver, str(input.customer_name), revenue ? money(revenue, s.company.currency) : null].filter(Boolean).join(" · "),
       payload: {
         origin,
         destination,
@@ -526,10 +566,15 @@ const createTrip: WriteTool = {
         status,
         revenue: revenue ?? 0,
         driver_instructions: str(input.driver_instructions) ?? null,
+        ...(pendingPlate ? { pending_plate: pendingPlate } : {}),
+        ...(pendingDriver ? { pending_driver: pendingDriver } : {}),
       },
     };
   },
-  async execute(p, s) {
+  async execute(raw, s) {
+    const resolved = await resolvePending(s, raw);
+    if (resolved.error) return { ok: false, message: resolved.error };
+    const p = resolved.row;
     let customerId: string | null = null;
     const customer = typeof p.customer_name === "string" ? p.customer_name : null;
     if (customer) {
@@ -797,9 +842,166 @@ const driverExpense: WriteTool = {
   },
 };
 
+
+/* ───────────────────────────── Setup by chat (managers) ───────────────────────────── */
+
+const plateOf = (v: unknown) => str(v, 20)?.toUpperCase().replace(/\s+/g, " ");
+
+const createTruck: WriteTool = {
+  kind: "write",
+  allowed: (s) => s.can("fleet"),
+  def: {
+    name: "create_truck",
+    description:
+      "Prepare a new truck for the person to confirm. Use when they tell you about a truck they own or are setting up their fleet. Only the plate is required; add make, model, year, capacity, odometer and paper expiry dates if they say them. One call per truck.",
+    input_schema: {
+      type: "object",
+      properties: {
+        plate: { type: "string", description: "Number plate, e.g. T 123 ABC" },
+        make: { type: "string" },
+        model: { type: "string" },
+        year: { type: "number" },
+        capacity_tonnes: { type: "number" },
+        odometer_km: { type: "number" },
+        insurance_expiry: { type: "string", description: "YYYY-MM-DD" },
+        road_licence_expiry: { type: "string", description: "YYYY-MM-DD" },
+        inspection_expiry: { type: "string", description: "YYYY-MM-DD" },
+      },
+      required: ["plate"],
+    },
+  },
+  async prepare(input, s) {
+    const plate = plateOf(input.plate);
+    if (!plate) return { error: "The number plate is missing. Ask for it." };
+    const existing = await trucks(s);
+    if (existing.some((t) => norm(t.plate_number) === norm(plate))) return { error: `${plate} is already in the fleet.` };
+    const year = num(input.year);
+    const payload = {
+      plate_number: plate,
+      make: str(input.make, 60) ?? null,
+      model: str(input.model, 60) ?? null,
+      year: year && year > 1950 && year < 2100 ? Math.round(year) : null,
+      capacity_tonnes: num(input.capacity_tonnes) ?? null,
+      odometer_km: num(input.odometer_km) ?? null,
+      insurance_expiry: date(input.insurance_expiry) ?? null,
+      road_licence_expiry: date(input.road_licence_expiry) ?? null,
+      inspection_expiry: date(input.inspection_expiry) ?? null,
+      status: "active",
+    };
+    const what = [payload.make, payload.model, payload.year].filter(Boolean).join(" ");
+    return { summary: [`Add truck ${plate}`, what || null, payload.capacity_tonnes ? `${payload.capacity_tonnes} t` : null].filter(Boolean).join(" · "), payload };
+  },
+  async execute(p, s) {
+    const { error } = await s.supabase.from("trucks").insert(p);
+    if (error) return { ok: false, message: error.code === "23505" ? `${p.plate_number} is already in the fleet.` : error.message };
+    refresh("/trucks", "/dashboard", "/dispatch");
+    return { ok: true, message: `Added truck ${p.plate_number}.` };
+  },
+};
+
+const createDriver: WriteTool = {
+  kind: "write",
+  allowed: (s) => s.can("fleet"),
+  def: {
+    name: "create_driver",
+    description:
+      "Prepare a new driver for the person to confirm. Only the full name is required; add phone, licence number, licence expiry and email if given (with an email the driver can later sign in to the driver app). One call per driver.",
+    input_schema: {
+      type: "object",
+      properties: {
+        full_name: { type: "string" },
+        phone: { type: "string" },
+        license_number: { type: "string" },
+        license_expiry: { type: "string", description: "YYYY-MM-DD" },
+        email: { type: "string" },
+      },
+      required: ["full_name"],
+    },
+  },
+  async prepare(input, s) {
+    const name = str(input.full_name, 120);
+    if (!name) return { error: "The driver's name is missing. Ask for it." };
+    const { data } = await s.supabase.from("drivers").select("full_name").is("archived_at", null).ilike("full_name", name.replace(/[%_]/g, ""));
+    if (data?.length) return { error: `A driver called ${data[0].full_name} already exists.` };
+    const email = str(input.email, 200);
+    const payload = {
+      full_name: name,
+      phone: str(input.phone, 40) ?? null,
+      license_number: str(input.license_number, 60) ?? null,
+      license_expiry: date(input.license_expiry) ?? null,
+      email: email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email.toLowerCase() : null,
+      status: "active",
+    };
+    return { summary: [`Add driver ${name}`, payload.phone, payload.license_number ? `licence ${payload.license_number}` : null].filter(Boolean).join(" · "), payload };
+  },
+  async execute(p, s) {
+    const { error } = await s.supabase.from("drivers").insert(p);
+    if (error) return { ok: false, message: error.message };
+    refresh("/drivers", "/dashboard", "/dispatch");
+    return { ok: true, message: `Added driver ${p.full_name}.` };
+  },
+};
+
+const createCustomer: WriteTool = {
+  kind: "write",
+  allowed: (s) => s.can("customers"),
+  def: {
+    name: "create_customer",
+    description: "Prepare a new customer (a company they carry cargo for) for the person to confirm. Only the name is required.",
+    input_schema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        contact_person: { type: "string" },
+        phone: { type: "string" },
+        email: { type: "string" },
+        tin: { type: "string", description: "Tax number" },
+        payment_terms_days: { type: "number", description: "Days to pay an invoice; default 30" },
+      },
+      required: ["name"],
+    },
+  },
+  async prepare(input, s) {
+    const name = str(input.name, 160);
+    if (!name) return { error: "The customer's name is missing. Ask for it." };
+    const { data } = await s.supabase.from("customers").select("name").is("archived_at", null).ilike("name", name.replace(/[%_]/g, ""));
+    if (data?.length) return { error: `${data[0].name} is already a customer.` };
+    const terms = num(input.payment_terms_days);
+    const payload = {
+      name,
+      contact_person: str(input.contact_person, 120) ?? null,
+      phone: str(input.phone, 40) ?? null,
+      email: str(input.email, 200) ?? null,
+      tin: str(input.tin, 40) ?? null,
+      payment_terms_days: terms !== undefined && terms >= 0 && terms <= 365 ? Math.round(terms) : 30,
+    };
+    return { summary: [`Add customer ${name}`, payload.contact_person, `pays in ${payload.payment_terms_days} days`].filter(Boolean).join(" · "), payload };
+  },
+  async execute(p, s) {
+    const { error } = await s.supabase.from("customers").insert(p);
+    if (error) return { ok: false, message: error.message };
+    refresh("/customers", "/dashboard");
+    return { ok: true, message: `Added customer ${p.name}.` };
+  },
+};
+
+const setupStatus: ReadTool = {
+  kind: "read",
+  def: {
+    name: "setup_status",
+    description: "How far the company is set up: number of trucks, drivers, customers and trips, plus the company name and currency. Use at the start of a setup conversation or when someone new asks how to begin.",
+    input_schema: { type: "object", properties: {} },
+  },
+  async run(_input, s) {
+    const count = async (table: string) => (await s.supabase.from(table).select("id", { count: "exact", head: true })).count ?? 0;
+    const [t, d, c, tr] = await Promise.all([count("trucks"), count("drivers"), count("customers"), count("trips")]);
+    return { result: { company: s.company.name, currency: s.company.currency, trucks: t, drivers: d, customers: c, trips: tr } };
+  },
+};
+
 /* ───────────────────────────── Who gets which tools ───────────────────────────── */
 
-const MANAGER_TOOLS: Tool[] = [businessSummary, briefing, listTrucks, listDrivers, findTrips, unpaidInvoices, driverPerformance, fuelIntelligence, moneyReport, pendingApprovals, industryNews, exchangeRates, openPage, logExpense, createTrip, updateTripStatus, assignTrip, reviewDriverExpense];
+const MANAGER_TOOLS: Tool[] = [businessSummary, briefing, listTrucks, listDrivers, findTrips, unpaidInvoices, driverPerformance, fuelIntelligence, moneyReport, pendingApprovals, industryNews, exchangeRates, openPage, setupStatus, logExpense, createTrip, createTruck, createDriver, createCustomer, updateTripStatus, assignTrip, reviewDriverExpense];
 const DRIVER_TOOLS: Tool[] = [driverTrips, driverTripUpdate, driverProblem, driverExpense];
 
 export function toolsFor(s: Session): Tool[] {

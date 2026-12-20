@@ -459,10 +459,10 @@ export function Landing() {
               Built in Tanzania · Made for the world
             </p>
             <h1 className="font-display text-[42px] leading-[1.0] font-semibold sm:text-[60px] lg:text-[68px]">
-              Run your trucking company <Grad>from one screen.</Grad>
+              Run your trucking company <Grad>by just telling it.</Grad>
             </h1>
             <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-white/60">
-              Horrick Logistics is the AI operating system for transport companies. Trucks, trips, drivers, fuel, invoices and profit in one place, with an assistant that understands English and Kiswahili.
+              Horrick Logistics is the AI operating system for transport companies. Say it, type it or snap a receipt, and Horrick AI does the paperwork: trips, fuel, drivers, invoices and profit, in English or Kiswahili. You just confirm.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
@@ -478,7 +478,7 @@ export function Landing() {
               </a>
             </div>
             <ul className="mt-9 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/50">
-              {["English & Kiswahili", "Offline driver app", "Any currency"].map((x) => (
+              {["Speak, type or snap a receipt", "English & Kiswahili", "Offline driver app"].map((x) => (
                 <li key={x} className="flex items-center gap-2">
                   <Check className="size-4 text-[#22d3ee]" />
                   {x}
@@ -639,19 +639,20 @@ export function Landing() {
               label="Horrick AI"
               title={
                 <>
-                  Talk to your business. <Grad>In Kiswahili, too.</Grad>
+                  Stop typing. <Grad>Start telling.</Grad>
                 </>
               }
-              sub="Ask how the month is going, which invoices are overdue or which driver is free tomorrow. A driver can just speak, and Horrick AI turns it into the right updates."
+              sub="Horrick AI is the fastest way to do anything in the app. One sentence, by voice or text, in English or Kiswahili, and it fills in the forms for you. Hours of data entry become seconds."
             />
             <Reveal>
               <ul className="mt-7 space-y-3 text-sm text-white/70">
                 {[
-                  "Business summary and daily briefing for any period",
-                  "Prepares trips, expenses, assignments and approvals",
-                  "Speak or type, on a computer or a phone",
-                  "Nothing is saved until a person confirms",
-                  "Every AI action is logged for owners to review",
+                  "Set up your whole fleet in a two-minute conversation",
+                  "Snap a fuel receipt and it becomes an expense",
+                  "One sentence can log fuel, start a trip and assign a driver",
+                  "Ask anything: profit per truck, who owes you, which driver is free",
+                  "Drivers just speak from the road, hands-free",
+                  "Nothing is saved until you confirm, and every AI action is logged",
                 ].map((x) => (
                   <li key={x} className="flex gap-3">
                     <Check className="mt-0.5 size-4 shrink-0 text-[#22d3ee]" />

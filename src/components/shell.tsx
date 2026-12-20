@@ -37,6 +37,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertsBell } from "@/components/alerts-bell";
+import { AskBar } from "@/components/ask-bar";
 import { Assistant } from "@/components/assistant";
 import { LanguagePicker } from "@/components/language-picker";
 import { RoadMark } from "@/components/road-mark";
@@ -299,7 +300,10 @@ export function AppShell({ children, ...props }: ShellProps & { children: React.
       )}
 
       <main className="min-w-0">
-        <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">{children}</div>
+        <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+          <AskBar lang={props.lang} />
+          {children}
+        </div>
       </main>
 
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}

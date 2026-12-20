@@ -1,6 +1,7 @@
 import { ArrowDownRight, ArrowUpRight, CalendarDays, Lock, Truck as TruckIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AiSetupCard } from "@/components/ask-bar";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { Badge, ButtonLink, Card, CardHeader, Definition, EmptyState, FilterTabs, PageHeader, StatusPill } from "@/components/ui";
 import { compact, label, money, number, percent, relativeTime, shortDate } from "@/lib/format";
@@ -20,6 +21,7 @@ type Props = {
   t: Dict;
   /** Shown right under the greeting (the daily briefing). */
   top?: ReactNode;
+  lang?: string;
 };
 
 /* ───────────────────────────── Building blocks ───────────────────────────── */
@@ -134,7 +136,7 @@ function Controls({ period, truck, trucks }: { period: Period; truck: string | n
 
 /* ───────────────────────────── The page ───────────────────────────── */
 
-export function OverviewView({ data, period, currency, company, firstName, truck, today, t, top }: Props) {
+export function OverviewView({ data, period, currency, company, firstName, truck, today, t, top, lang }: Props) {
   const tx = t.overview;
   const o = data.overview;
   const c = o.current;
@@ -166,6 +168,7 @@ export function OverviewView({ data, period, currency, company, firstName, truck
         }
         description={tx.intro}
       />
+      {data.trucks.length === 0 && <AiSetupCard lang={lang ?? "en"} />}
       {top}
       <Controls period={period} truck={truck} trucks={data.trucks} />
 

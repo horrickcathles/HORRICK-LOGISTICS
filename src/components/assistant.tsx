@@ -1,11 +1,32 @@
 "use client";
 
-import { ArrowUp, Check, Loader2, Mic, Sparkles, Square, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowUp, Camera, Check, Loader2, Mic, Sparkles, Square, Volume2, VolumeX, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Proposal = { id: string; summary: string; state: "pending" | "done" | "cancelled" | "failed"; note?: string };
-type Msg = { role: "user" | "assistant"; content: string; proposals?: Proposal[] };
+type Msg = { role: "user" | "assistant"; content: string; proposals?: Proposal[]; photo?: string };
+type Photo = { data: string; type: string; url: string };
+/** What the command bar (or any button) asks the assistant to do when it opens. */
+export type AssistantRequest = { prompt?: string; listen?: boolean; photo?: File };
+
+/** Shrink a phone photo to a sharp, small JPEG the AI can read (receipts stay legible at 1600px). */
+async function readPhoto(file: File): Promise<Photo> {
+  const url = URL.createObjectURL(file);
+  const img = await new Promise<HTMLImageElement>((ok, fail) => {
+    const i = new Image();
+    i.onload = () => ok(i);
+    i.onerror = () => fail(new Error("bad image"));
+    i.src = url;
+  });
+  const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const data = canvas.toDataURL("image/jpeg", 0.82).split(",")[1];
+  return { data, type: "image/jpeg", url };
+}
 type Mode = "manager" | "driver";
 
 /* Browser speech recognition (Chrome, Edge, Safari, Android). Not in the TS DOM lib yet. */
@@ -32,8 +53,8 @@ const NO = /^\s*(no|nope|cancel|stop|don'?t|hapana|acha|ghairi|usihifadhi)\b/i;
 
 const EXAMPLES: Record<Mode, Record<"en" | "sw", string[]>> = {
   manager: {
-    en: ["What should I deal with today?", "Log 200,000 fuel for T 123 ABC", "Which truck made the most profit this month?", "New trip Dar to Mwanza tomorrow for T 123 ABC"],
-    sw: ["Nifanye nini leo?", "Weka mafuta 200,000 kwa T 123 ABC", "Gari gani limeleta faida kubwa mwezi huu?", "Safari mpya Dar kwenda Mwanza kesho"],
+    en: ["Help me set up my company", "What should I deal with today?", "T 451 took 900 litres at Puma for 3.5M and left for Kolwezi", "Which truck made the most profit this month?"],
+    sw: ["Nisaidie kusajili kampuni yangu", "Nifanye nini leo?", "T 451 imeweka lita 900 Puma kwa milioni 3.5 na imeondoka kwenda Kolwezi", "Gari gani limeleta faida kubwa mwezi huu?"],
   },
   driver: {
     en: ["I've started the trip", "I'm at Morogoro, the truck needs a tyre", "Fuel 450,000 shillings, 150 litres at Puma", "I've delivered the cargo"],
@@ -53,8 +74,11 @@ const WORDS = {
     cancelled: "Cancelled",
     working: "Working on it…",
     listening: "Listening…",
-    placeholder: "Type or tap the mic",
+    placeholder: "Type, speak or snap a receipt",
     sayYes: "Say “yes” to confirm or “no” to cancel.",
+    snap: "Snap a receipt",
+    readPhoto: "Read this receipt and log it.",
+    photoAdded: "Receipt photo",
   },
   sw: {
     title: "Horrick AI",
@@ -67,14 +91,18 @@ const WORDS = {
     cancelled: "Imeghairiwa",
     working: "Nashughulikia…",
     listening: "Ninasikiliza…",
-    placeholder: "Andika au bonyeza maikrofoni",
+    placeholder: "Andika, ongea au piga picha ya risiti",
     sayYes: "Sema “ndiyo” kuthibitisha au “hapana” kughairi.",
+    snap: "Piga picha ya risiti",
+    readPhoto: "Soma risiti hii na uiweke.",
+    photoAdded: "Picha ya risiti",
   },
 };
 
 export function Assistant({ lang, mode = "manager" }: { lang: string; mode?: Mode }) {
   const [open, setOpen] = useState(false);
   const [autoListen, setAutoListen] = useState(false);
+  const [request, setRequest] = useState<(AssistantRequest & { n: number }) | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
@@ -83,7 +111,9 @@ export function Assistant({ lang, mode = "manager" }: { lang: string; mode?: Mod
       }
     };
     const onOpen = (e: Event) => {
-      setAutoListen(mode === "driver" || !!(e as CustomEvent<{ listen?: boolean }>).detail?.listen);
+      const detail = (e as CustomEvent<AssistantRequest | undefined>).detail;
+      setAutoListen(mode === "driver" || !!detail?.listen);
+      if (detail?.prompt || detail?.photo) setRequest({ ...detail, n: Date.now() });
       setOpen(true);
     };
     window.addEventListener("keydown", onKey);
@@ -106,12 +136,12 @@ export function Assistant({ lang, mode = "manager" }: { lang: string; mode?: Mod
           <Sparkles size={22} />
         </button>
       )}
-      {open && <Panel lang={lang} mode={mode} autoListen={autoListen} onClose={() => setOpen(false)} />}
+      {open && <Panel lang={lang} mode={mode} autoListen={autoListen} request={request} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function Panel({ lang, mode, autoListen, onClose }: { lang: string; mode: Mode; autoListen: boolean; onClose: () => void }) {
+function Panel({ lang, mode, autoListen, request, onClose }: { lang: string; mode: Mode; autoListen: boolean; request: (AssistantRequest & { n: number }) | null; onClose: () => void }) {
   const router = useRouter();
   const w = lang === "sw" ? WORDS.sw : WORDS.en;
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -120,6 +150,9 @@ function Panel({ lang, mode, autoListen, onClose }: { lang: string; mode: Mode; 
   const [listening, setListening] = useState(false);
   const [speak, setSpeak] = useState(true);
   const [canListen, setCanListen] = useState(false);
+  const [photo, setPhoto] = useState<Photo | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const handled = useRef(0);
   const recRef = useRef<Recognizer | null>(null);
   const heardRef = useRef("");
   const viaVoice = useRef(false);
@@ -186,28 +219,33 @@ function Panel({ lang, mode, autoListen, onClose }: { lang: string; mode: Mode; 
   );
 
   const send = useCallback(
-    async (text: string) => {
-      const q = text.trim();
+    async (text: string, withPhoto: Photo | null = photo) => {
+      const q = text.trim() || (withPhoto ? w.readPhoto : "");
       if (!q || busy) return;
       const voice = viaVoice.current;
       viaVoice.current = false;
       setInput("");
 
       // "Yes" / "no" answers the changes waiting for confirmation.
-      if (pendingIds.length && (YES.test(q) || NO.test(q))) {
+      if (!withPhoto && pendingIds.length && (YES.test(q) || NO.test(q))) {
         setMessages((m) => [...m, { role: "user", content: q }]);
         await decide(pendingIds, YES.test(q) ? "confirm" : "cancel", voice);
         return;
       }
 
-      const next: Msg[] = [...messages, { role: "user", content: q }];
+      const next: Msg[] = [...messages, { role: "user", content: q, photo: withPhoto?.url }];
       setMessages(next);
+      setPhoto(null);
       setBusy(true);
       try {
         const res = await fetch("/api/assistant", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })), lang }),
+          body: JSON.stringify({
+            messages: next.map(({ role, content, photo: p }) => ({ role, content: p && role === "user" ? `${content} [${w.photoAdded}]` : content })),
+            lang,
+            image: withPhoto ? { data: withPhoto.data, type: withPhoto.type } : undefined,
+          }),
         });
         const data = (await res.json().catch(() => ({}))) as { reply?: string; navigate?: string; proposals?: { id: string; summary: string }[] };
         const reply = data.reply ?? "Something went wrong. Please try again.";
@@ -221,7 +259,7 @@ function Panel({ lang, mode, autoListen, onClose }: { lang: string; mode: Mode; 
         setBusy(false);
       }
     },
-    [busy, decide, lang, messages, pendingIds, router, say, w.sayYes],
+    [busy, decide, lang, messages, pendingIds, router, say, w.sayYes, w.readPhoto, w.photoAdded, photo],
   );
 
   const startMic = useCallback(() => {
@@ -264,12 +302,33 @@ function Panel({ lang, mode, autoListen, onClose }: { lang: string; mode: Mode; 
     }
   }, [autoListen, canListen, startMic]);
 
+  const takePhoto = useCallback(async (file: File | undefined, sendNow = false) => {
+    if (!file) return;
+    try {
+      const p = await readPhoto(file);
+      if (sendNow) void send("", p);
+      else setPhoto(p);
+    } catch {
+      setMessages((m) => [...m, { role: "assistant", content: "That photo couldn't be opened. Try another one." }]);
+    }
+  }, [send]);
+
+  // Something outside the panel (the command bar) asked a question or sent a photo.
+  useEffect(() => {
+    if (!request || handled.current === request.n) return;
+    handled.current = request.n;
+    if (request.photo) {
+      void readPhoto(request.photo).then((p) => send(request.prompt ?? "", p)).catch(() => undefined);
+    } else if (request.prompt) void send(request.prompt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request]);
+
   const examples = EXAMPLES[mode][lang === "sw" ? "sw" : "en"];
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-end sm:inset-auto sm:right-4 sm:bottom-4 print:hidden" role="dialog" aria-label="Horrick AI">
       <button className="absolute inset-0 bg-black/40 sm:hidden" aria-label="Close" onClick={onClose} />
-      <div className="rise relative flex h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-line bg-surface shadow-pop sm:h-[620px] sm:w-[410px] sm:rounded-2xl">
+      <div className="rise relative flex h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-line bg-surface shadow-pop sm:h-[min(720px,calc(100dvh-2rem))] sm:w-[440px] sm:rounded-2xl">
         <header className="flex items-center gap-2.5 border-b border-line px-4 py-3">
           <span className="brand-gradient grid size-9 place-items-center rounded-full text-white">
             <Sparkles size={16} />
@@ -298,6 +357,9 @@ function Panel({ lang, mode, autoListen, onClose }: { lang: string; mode: Mode; 
             <div className="space-y-3 pt-1">
               <p className="text-sm text-fg-2">{w.intro}</p>
               <div className="flex flex-col gap-2">
+                <button onClick={() => fileRef.current?.click()} className="flex items-center gap-2 rounded-xl border border-dashed border-accent/50 bg-accent-soft/40 px-3 py-2.5 text-left text-[13px] font-medium text-accent-fg hover:bg-accent-soft">
+                  <Camera size={15} /> {w.snap}
+                </button>
                 {examples.map((ex) => (
                   <button key={ex} onClick={() => send(ex)} className="rounded-xl border border-line px-3 py-2.5 text-left text-[13px] text-fg-2 hover:border-accent hover:bg-accent-soft">
                     “{ex}”
@@ -308,6 +370,10 @@ function Panel({ lang, mode, autoListen, onClose }: { lang: string; mode: Mode; 
           )}
           {messages.map((m, i) => (
             <div key={i} className={m.role === "user" ? "flex justify-end" : "flex flex-col items-start gap-2"}>
+              {m.photo && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={m.photo} alt={w.photoAdded} className="mb-1 ml-auto block max-h-40 w-auto rounded-xl border border-line object-cover" />
+              )}
               <p className={`max-w-[88%] rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap ${m.role === "user" ? "brand-gradient rounded-br-sm text-white" : "rounded-bl-sm bg-accent-soft text-fg"}`}>
                 {m.content}
               </p>
@@ -353,8 +419,29 @@ function Panel({ lang, mode, autoListen, onClose }: { lang: string; mode: Mode; 
             e.preventDefault();
             void send(input);
           }}
-          className="flex items-end gap-2 border-t border-line p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="flex flex-wrap items-end gap-2 border-t border-line p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         >
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={(e) => {
+              void takePhoto(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          {photo && (
+            <div className="flex w-full items-center gap-2 rounded-xl border border-line bg-accent-soft/40 p-1.5 pr-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo.url} alt="" className="size-10 rounded-lg object-cover" />
+              <span className="flex-1 text-xs text-fg-2">{w.photoAdded}</span>
+              <button type="button" onClick={() => setPhoto(null)} className="grid size-7 place-items-center rounded-md text-muted hover:text-fg" aria-label="Remove photo">
+                <X size={14} />
+              </button>
+            </div>
+          )}
           {canListen && (
             <button
               type="button"
@@ -368,6 +455,16 @@ function Panel({ lang, mode, autoListen, onClose }: { lang: string; mode: Mode; 
               {listening ? <Square size={16} /> : <Mic size={mode === "driver" ? 22 : 18} />}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={busy}
+            aria-label={w.snap}
+            title={w.snap}
+            className={`grid shrink-0 place-items-center rounded-full border border-line text-fg-2 hover:border-accent hover:text-accent-fg disabled:opacity-50 ${mode === "driver" ? "size-14" : "size-11"}`}
+          >
+            <Camera size={mode === "driver" ? 22 : 18} />
+          </button>
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -381,7 +478,7 @@ function Panel({ lang, mode, autoListen, onClose }: { lang: string; mode: Mode; 
             placeholder={listening ? w.listening : w.placeholder}
             className="max-h-28 min-h-11 flex-1 resize-none rounded-xl border border-line bg-transparent px-3 py-2.5 text-base text-fg outline-none placeholder:text-muted focus:border-accent sm:text-sm"
           />
-          <button type="submit" disabled={busy || !input.trim()} aria-label="Send" className="grid size-11 shrink-0 place-items-center rounded-full bg-fg text-surface disabled:opacity-30">
+          <button type="submit" disabled={busy || (!input.trim() && !photo)} aria-label="Send" className="grid size-11 shrink-0 place-items-center rounded-full bg-fg text-surface disabled:opacity-30">
             <ArrowUp size={18} />
           </button>
         </form>

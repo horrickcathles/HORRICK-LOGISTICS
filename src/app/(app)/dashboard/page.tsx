@@ -36,6 +36,7 @@ export default async function DashboardPage({
       truck={truck}
       today={today}
       t={t}
+      lang={lang}
     />
   );
 }

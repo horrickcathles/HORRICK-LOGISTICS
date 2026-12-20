@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const s = await getSession();
   const body = (await req.json().catch(() => null)) as { ids?: string[]; decision?: "confirm" | "cancel"; lang?: string } | null;
-  const ids = (body?.ids ?? []).filter((x) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 10);
+  const ids = (body?.ids ?? []).filter((x) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 25);
   if (!ids.length) return NextResponse.json({ results: [] }, { status: 400 });
 
   const { data: rows } = await s.supabase.from("ai_actions").select("id, tool, input, summary, status, created_at, user_id").in("id", ids).eq("user_id", s.user.id);
@@ -20,6 +20,14 @@ export async function POST(req: Request) {
   const results: { id: string; ok: boolean; message: string }[] = [];
   let navigate: string | undefined;
   let changed = false;
+
+  // New trucks, drivers and customers go first, so trips and costs in the same batch can use them.
+  const FIRST = ["create_customer", "create_truck", "create_driver"];
+  const rank = (id: string) => {
+    const i = FIRST.indexOf(rows?.find((r) => r.id === id)?.tool ?? "");
+    return i === -1 ? FIRST.length : i;
+  };
+  ids.sort((a, b) => rank(a) - rank(b));
 
   for (const id of ids) {
     const row = rows?.find((r) => r.id === id);
