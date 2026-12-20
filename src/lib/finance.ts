@@ -11,7 +11,7 @@ import { cents, change, major, type ExpenseRow, type TripRow } from "./metrics";
 import { addDays, addMonths, daysBetween, monthEnd, monthStart } from "./period";
 
 export const FINANCE_DEFINITIONS = {
-  revenue: "Trip revenue: the agreed price of every trip that started in the period, excluding cancelled trips. Booked revenue, not cash received.",
+  revenue: "Trip revenue: the agreed price of every trip that started in the period, excluding cancelled trips and trips that haven't left yet. Booked revenue, not cash received.",
   expenses: "Operating expenses: every expense dated in the period, by category. Each expense is counted once.",
   profit: "Operating profit = trip revenue − operating expenses. Taxes, depreciation and loan costs are not included.",
   margin: "Operating margin = operating profit ÷ trip revenue.",
@@ -60,7 +60,9 @@ export type FInput = {
 /* ───────────────────────────── Helpers ───────────────────────────── */
 
 const inRange = (d: string | null | undefined, from: string, to: string) => !!d && d >= from && d <= to;
-const live = (t: FTrip) => t.status !== "cancelled";
+const isUpcoming = (s: string) => s === "draft" || s === "planned" || s === "assigned" || s === "ready";
+/** Counts toward revenue: not cancelled, and has actually left (planned trips are booked work, not earned). */
+const live = (t: FTrip) => t.status !== "cancelled" && !isUpcoming(t.status);
 /** Rate to the company currency; null when a foreign invoice somehow has no rate. */
 const rateOf = (i: FInvoice, base: string) => (i.currency === base ? 1 : Number(i.fx_rate) > 0 ? Number(i.fx_rate) : null);
 const toBase = (amount: number | string, i: FInvoice, base: string) => {

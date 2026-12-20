@@ -22,7 +22,7 @@ const trips: TripRow[] = [
   trip({ id: "t2", truck_id: "B", revenue: 3000000, destination: "Tunduma", distance_km: 950, start_date: "2026-12-10", end_date: null, status: "in_transit" }),
   trip({ id: "t3", truck_id: "A", revenue: 9999999, start_date: "2026-12-05", status: "cancelled" }), // excluded
   trip({ id: "t4", truck_id: "B", revenue: 2000000, start_date: "2026-11-20", end_date: "2026-11-22" }), // previous month
-  trip({ id: "t5", truck_id: "A", revenue: 1000000, start_date: "2026-12-12", status: "planned" }), // booked, no distance
+  trip({ id: "t5", truck_id: "A", revenue: 1000000, start_date: "2026-12-12", status: "planned" }), // not left yet: not revenue, not started
 ];
 
 const exp = (p: Partial<ExpenseRow>): ExpenseRow => ({ truck_id: null, trip_id: null, category: "other", amount: 0, expense_date: "2026-12-03", ...p });
@@ -39,15 +39,15 @@ const tripLinkedExpenses = [...expenses.filter((e) => e.trip_id && ["t1", "t2", 
 const o = computeOverview({ trucks, trips, expenses, tripLinkedExpenses, period, today });
 
 describe("money", () => {
-  it("revenue = non-cancelled trips started in the period, exact to the cent", () => {
-    expect(o.current.revenue).toBe(8500000.5);
+  it("revenue = trips that left in the period (not cancelled, not still planned), exact to the cent", () => {
+    expect(o.current.revenue).toBe(7500000.5);
   });
   it("expenses = every expense dated in the period, once", () => {
     expect(o.current.expenses).toBe(2500000.25);
   });
   it("profit and margin follow from revenue and expenses", () => {
-    expect(o.current.profit).toBe(6000000.25);
-    expect(o.current.margin).toBeCloseTo(6000000.25 / 8500000.5, 10);
+    expect(o.current.profit).toBe(5000000.25);
+    expect(o.current.margin).toBeCloseTo(5000000.25 / 7500000.5, 10);
   });
   it("fuel is the fuel category only", () => {
     expect(o.current.fuel).toBe(2100000.25);
@@ -71,7 +71,7 @@ describe("fleet & trips", () => {
     expect(o.fleet).toEqual({ total: 4, active: 2, maintenance: 1, inactive: 1, onTrip: 1, available: 1 });
   });
   it("trip counts", () => {
-    expect(o.tripCounts).toEqual({ inTransit: 1, delayed: 0, planned: 1, started: 3, completed: 1, cancelled: 1 });
+    expect(o.tripCounts).toEqual({ inTransit: 1, delayed: 0, planned: 1, started: 2, completed: 1, cancelled: 1 });
   });
   it("average duration counts both days", () => {
     expect(o.avgTripDays).toBe(3);
@@ -103,14 +103,14 @@ describe("utilisation", () => {
 describe("breakdowns", () => {
   it("truck profit attributes trip-linked expenses to the trip's truck", () => {
     const a = o.truckProfit.find((t) => t.id === "A")!;
-    expect(a).toMatchObject({ revenue: 5500000.5, expenses: 1500000.25, profit: 4000000.25, trips: 2 });
+    expect(a).toMatchObject({ revenue: 4500000.5, expenses: 1500000.25, profit: 3000000.25, trips: 1 });
     const b = o.truckProfit.find((t) => t.id === "B")!;
     expect(b).toMatchObject({ revenue: 3000000, expenses: 900000, profit: 2100000 });
     expect(o.truckProfit[0].id).toBe("A");
   });
   it("route profit uses all costs linked to the route's trips", () => {
     const r = o.routes.find((x) => x.destination === "Mbeya")!;
-    expect(r).toMatchObject({ trips: 2, revenue: 5500000.5, costs: 1250000.25 });
+    expect(r).toMatchObject({ trips: 1, revenue: 4500000.5, costs: 1250000.25 });
   });
   it("expense breakdown is sorted largest first and totals the period", () => {
     expect(o.expenseBreakdown[0].category).toBe("fuel");

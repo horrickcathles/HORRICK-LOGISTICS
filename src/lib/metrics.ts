@@ -17,7 +17,7 @@ import { addDays, addMonths, daysBetween, monthEnd, monthStart, type Period } fr
 
 export const DEFINITIONS = {
   revenue:
-    "Trip revenue: the agreed price of every trip that started in the period, excluding cancelled trips. This is booked revenue, not cash received.",
+    "Trip revenue: the agreed price of every trip that started in the period, excluding cancelled trips and trips that haven't left yet. This is booked revenue, not cash received.",
   expenses:
     "Operating expenses: every expense dated in the period (fuel, tolls, repairs, salaries, permits, other). Each expense is counted once.",
   profit: "Operating profit = trip revenue − operating expenses for the period. Taxes, depreciation and financing are not included.",
@@ -73,7 +73,8 @@ export const cents = (v: number | string | null | undefined) => Math.round(Numbe
 export const major = (c: number) => c / 100;
 
 const inRange = (d: string | null | undefined, from: string, to: string) => !!d && d >= from && d <= to;
-const live = (t: TripRow) => t.status !== "cancelled";
+/** Counts toward revenue, trips started and per-km figures: not cancelled, and has actually left (planned trips are booked work, not earned). */
+const live = (t: TripRow) => t.status !== "cancelled" && !isUpcoming(t.status);
 
 /** % change from previous to current; null when there is nothing to compare against. */
 export function change(current: number, previous: number): number | null {
