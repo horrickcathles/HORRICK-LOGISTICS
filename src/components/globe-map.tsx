@@ -65,9 +65,28 @@ function greatCircle(a: [number, number], b: [number, number], steps = 48) {
   return out;
 }
 
-const HUBS: Record<string, { at: [number, number]; name: string; dx?: number; dy?: number; anchor?: "start" | "end" | "middle" }> = {
+/** `minor` hubs are the big African trucking destinations: smaller dot and label so the Africa cluster stays readable. */
+const HUBS: Record<string, { at: [number, number]; name: string; dx?: number; dy?: number; anchor?: "start" | "end" | "middle"; minor?: boolean }> = {
   dar: { at: [39.28, -6.8], name: "Dar es Salaam", dx: 8, dy: 12 },
-  nairobi: { at: [36.82, -1.29], name: "Nairobi", dx: -8, anchor: "end" },
+  // Congo (DRC) and the Copperbelt
+  lubumbashi: { at: [27.48, -11.66], name: "Lubumbashi (DRC)", dx: -5, dy: 6, anchor: "end", minor: true },
+  kolwezi: { at: [25.47, -10.71], name: "Kolwezi (DRC)", dx: -5, dy: -5, anchor: "end", minor: true },
+  kinshasa: { at: [15.27, -4.44], name: "Kinshasa (DRC)", dx: -6, anchor: "end", minor: true },
+  lusaka: { at: [28.32, -15.39], name: "Lusaka", dx: -6, dy: 2, anchor: "end", minor: true },
+  // East Africa and the Great Lakes
+  mombasa: { at: [39.67, -4.04], name: "Mombasa", dx: 6, dy: -1, minor: true },
+  kampala: { at: [32.58, 0.35], name: "Kampala", dx: -5, dy: -3, anchor: "end", minor: true },
+  kigali: { at: [30.06, -1.95], name: "Kigali", dx: -5, dy: 4, anchor: "end", minor: true },
+  addis: { at: [38.76, 9.0], name: "Addis Ababa", dx: -6, anchor: "end", minor: true },
+  djibouti: { at: [43.15, 11.59], name: "Djibouti", dx: 6, minor: true },
+  // Southern Africa
+  lilongwe: { at: [33.79, -13.96], name: "Lilongwe", dx: 6, dy: 5, minor: true },
+  harare: { at: [31.05, -17.83], name: "Harare", dx: 6, dy: 1, minor: true },
+  beira: { at: [34.84, -19.84], name: "Beira", dx: 6, dy: 2, minor: true },
+  durban: { at: [31.02, -29.86], name: "Durban", dx: 6, dy: 2, minor: true },
+  walvisbay: { at: [14.51, -22.96], name: "Walvis Bay", dx: -6, anchor: "end", minor: true },
+  lobito: { at: [13.55, -12.36], name: "Lobito", dx: -6, anchor: "end", minor: true },
+  nairobi: { at: [36.82, -1.29], name: "Nairobi", dx: 8, dy: -6 },
   dubai: { at: [55.27, 25.2], name: "Dubai", dx: 8 },
   mumbai: { at: [72.88, 19.08], name: "Mumbai", dx: 8 },
   singapore: { at: [103.82, 1.35], name: "Singapore", dx: -8, anchor: "end" },
@@ -104,6 +123,21 @@ const ROUTES: [string, string, boolean][] = [
   ["newyork", "saopaulo", false],
   ["saopaulo", "lagos", true],
   ["joburg", "saopaulo", false],
+  // African trucking corridors
+  ["dar", "lubumbashi", true],
+  ["lubumbashi", "kolwezi", true],
+  ["kolwezi", "lobito", false],
+  ["lubumbashi", "lusaka", false],
+  ["lusaka", "harare", false],
+  ["harare", "beira", false],
+  ["lusaka", "walvisbay", false],
+  ["joburg", "durban", false],
+  ["dar", "lilongwe", false],
+  ["dar", "kigali", false],
+  ["mombasa", "kampala", false],
+  ["kampala", "kigali", false],
+  ["kinshasa", "lobito", false],
+  ["djibouti", "addis", false],
 ];
 
 /** How far a point is from the edge of the visible side: 1 = facing us, 0 = on the rim. */
@@ -208,8 +242,20 @@ export function GlobeMap({ className = "", spin = true }: { className?: string; 
         return (
           <g key={k} opacity={fade}>
             {home && <circle cx={p[0]} cy={p[1]} r={4} fill="none" stroke="#22d3ee" strokeWidth={1.5} className="pulse" />}
-            <circle cx={p[0]} cy={p[1]} r={home ? 4 : 2.6} fill={home ? "#22d3ee" : "#0b1428"} stroke={home ? "#fff" : "#94b0ff"} strokeWidth={home ? 1.4 : 1} />
-            <text x={p[0] + (h.dx ?? 8)} y={p[1] + 3 + (h.dy ?? 0)} textAnchor={h.anchor ?? "start"} className="fill-white/70 text-[8.5px] font-medium tracking-wide">
+            <circle
+              cx={p[0]}
+              cy={p[1]}
+              r={home ? 4 : h.minor ? 1.8 : 2.6}
+              fill={home ? "#22d3ee" : "#0b1428"}
+              stroke={home ? "#fff" : "#94b0ff"}
+              strokeWidth={home ? 1.4 : h.minor ? 0.8 : 1}
+            />
+            <text
+              x={p[0] + (h.dx ?? 8)}
+              y={p[1] + (h.minor ? 2.2 : 3) + (h.dy ?? 0)}
+              textAnchor={h.anchor ?? "start"}
+              className={h.minor ? "fill-white/55 text-[5.5px] font-medium" : "fill-white/70 text-[8.5px] font-medium tracking-wide"}
+            >
               {h.name}
             </text>
           </g>
